@@ -380,6 +380,10 @@ def supervise(config_path, hours=None):
     write_json(state_path, state)
     seed_cache(root)
     plan = queue_order(create_plan(config), root)
+    if os.environ.get("SOLAR_HC_MIN_FREE_GIB"):
+        # Operational override (not part of the plan hash) for a nearly full disk.
+        config["minimum_free_bytes"] = int(float(os.environ["SOLAR_HC_MIN_FREE_GIB"]) * 1024**3)
+        print(utc(), "minimum_free_bytes override", config["minimum_free_bytes"], flush=True)
     write_json(root / "queue.json", plan)
     stop_requested = False
 

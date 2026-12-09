@@ -5,3 +5,4 @@ __pycache__/
 data/
 runs/
 .DS_Store
+/training-corpus-*/

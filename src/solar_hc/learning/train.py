@@ -194,6 +194,15 @@ def train(config):
               "epochs_completed": len(history), "elapsed_seconds": time.perf_counter() - started,
               "metrics": final}
     write_json(output / "summary.json", result)
+    # Shared format for solar_hc.learning.evaluate (ignored for non-corpus data).
+    try:
+        from .evaluate import predict_tree_model, write_predictions
+        everything = [graph for graphs in groups.values() for graph in graphs]
+        rows = predict_tree_model(model, everything, device, config["batch_size"])
+        write_predictions(output / "predictions.csv.gz", *rows)
+        print(f"Predictions: {output / 'predictions.csv.gz'}", flush=True)
+    except ValueError as error:
+        print(f"Skipped shared predictions file: {error}", flush=True)
     return result
 
 

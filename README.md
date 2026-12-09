@@ -448,6 +448,47 @@ with torch.no_grad():
     prediction_kw = model(batch)
 ```
 
+## Shared evaluation (all baselines)
+
+Every model, whether SweepGNN, PyG, LightGBM or a constant, writes one predictions file and is scored by
+the same code, so results are directly comparable.
+
+**Prediction format:** `predictions.csv.gz` with columns `sample,node,y_pred[,y_true]`.
+`sample` is the sample directory under `data/training_10h/samples/`
+(e.g. `SFO_P1U_.../base_timeseries/season1_hour9`) and `node` is the node index in its
+`graph.pt`. Predict **every labeled node** (all splits is easiest). The scorer refuses
+files that miss a node, and refuses `y_true` values that don't match the dataset (wrong version).
+
+```python
+from solar_hc.learning.evaluate import write_predictions, predict_tree_model
+write_predictions("runs/gcn_s0/predictions.csv.gz", samples, nodes, y_pred, y_true)
+# samples may be sample ids or graph.pt paths; TreeBatch models can use predict_tree_model(...)
+```
+
+`solar_hc.learning.train` (SweepGNN) writes `predictions.csv.gz` automatically.
+For non-torch baselines, `load_index()` gives every labeled node with its split, label, depth and
+metadata. See `solar_hc/learning/baselines.py` (train-median, depth-median) for a 20-line example.
+
+```sh
+# tune on val without recording
+.venv/bin/python -m solar_hc.learning.evaluate score runs/gcn_s0/predictions.csv.gz --model gcn --split val --no-record
+# final: score test once per (model, seed); writes results/<model>__seed<k>__test__<time>.json
+.venv/bin/python -m solar_hc.learning.evaluate score runs/gcn_s0/predictions.csv.gz --model gcn --seed 0
+# is A better than B? paired feeder bootstrap
+.venv/bin/python -m solar_hc.learning.evaluate compare runs/sweep_s0/predictions.csv.gz runs/gcn_s0/predictions.csv.gz
+# results table (mean +- std over seeds; a single seed shows its 95% CI)
+.venv/bin/python -m solar_hc.learning.evaluate table
+```
+
+Metrics pool all labeled nodes of the split: MAE, RMSE, `mae_log` = mean |log1p(pred) − log1p(true)|
+(scale-free, robust to the 20 MW tail), the fraction within 20% of the label, R² and bias. There are also
+false-approval rates (predicted ≥ request but label < request, over approvals) and missed-approval rates
+(label ≥ request but predicted < request, over feasible buses) at 5/10/20/50/100 kW. Labels have a median
+of about 32 kW, so the 5–10 kW requests are almost always feasible; 20 and 50 kW are the informative ones. 95% CIs
+**resample whole feeders**, since the 24 snapshots of a feeder are correlated. Breakdowns cover region,
+environment, scenario, season, hour, node depth and feeder size. Commit the small `results/*.json` files;
+`runs/` (predictions, checkpoints) is gitignored.
+
 ## Sources
 
 - [SMART-DS OEDI dataset](https://data.openei.org/submissions/2981)
