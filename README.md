@@ -278,9 +278,8 @@ zero-capacity. Snapshots are baseline-feasible seasonal/daytime AC operating
 points, not annual worst cases. Ordering favors smaller and cached feeders, so
 coverage is not population-representative.
 
-Collaborators running separate machines all start from the same feeder order. To
-split the work, give each machine its own copy of the config with a disjoint
-`regions` list and its own `output_dir`.
+Run the corpus on **one machine**. To continue an existing run, resume it on the
+machine that holds `data/training_10h/`; starting elsewhere begins from scratch.
 
 ## Existing PV scenarios
 
