@@ -1,0 +1,76 @@
+"""PyG view of the corpus and standard message-passing baselines.
+
+``to_pyg`` turns a validated ``FeederGraph`` into a ``torch_geometric.data.Data``
+with both directions of every tree edge:
+
+    parent -> child   edge_attr = down_attr[child]   (is_reverse_message = 0)
+    child  -> parent  edge_attr = up_attr[child]     (is_reverse_message = 1)
+
+Features are standardized with train-split statistics (``fit_feature_stats``),
+the same normalization SweepGNN uses. ``MPNN`` wraps GCN / GraphSAGE / GATv2 /
+GINE with a shared encoder, residual blocks, and the same nonnegative kW head and
+MAE objective as SweepGNN, so differences come from the message passing.
+"""
+from __future__ import annotations
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch_geometric.data import Data
+from torch_geometric.nn import GATv2Conv, GCNConv, GINEConv, SAGEConv
+
+from .evaluate import sample_id
+
+KINDS = ("gcn", "sage", "gatv2", "gine")
+USES_EDGE_ATTR = {"gcn": False, "sage": False, "gatv2": True, "gine": True}
+
+
+def to_pyg(graph, stats=None):
+    child = torch.where(graph.parent_index >= 0)[0]
+    parent = graph.parent_index[child]
+    edge_index = torch.cat([torch.stack([parent, child]), torch.stack([child, parent])], 1)
+    edge_attr = torch.cat([graph.down_attr[child], graph.up_attr[child]])
+    x = graph.x
+    if stats is not None:
+        x = (x - stats["node_mean"]) / stats["node_std"]
+        edge_attr = (edge_attr - stats["edge_mean"]) / stats["edge_std"]
+    return Data(x=x.float(), edge_index=edge_index.long(), edge_attr=edge_attr.float(),
+                y=graph.y.float(), label_mask=graph.label_mask.bool(), depth=graph.depth.long(),
+                sample=sample_id(graph.path), feeder_id=graph.feeder_id, num_nodes=len(graph.x))
+
+
+class MPNN(nn.Module):
+    """encoder -> L x (conv + residual + LayerNorm) -> softplus kW head."""
+
+    def __init__(self, kind, node_dim, edge_dim, hidden_dim=64, layers=4, dropout=0.0,
+                 heads=4, target_scale_kw=100.0):
+        super().__init__()
+        if kind not in KINDS:
+            raise ValueError(f"kind must be one of {KINDS}")
+        self.config = dict(kind=kind, node_dim=node_dim, edge_dim=edge_dim, hidden_dim=hidden_dim,
+                           layers=layers, dropout=dropout, heads=heads, target_scale_kw=target_scale_kw)
+        self.kind, self.dropout, self.target_scale_kw = kind, dropout, target_scale_kw
+        self.encode = nn.Sequential(nn.Linear(node_dim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+        self.edge_encode = nn.Linear(edge_dim, hidden_dim) if USES_EDGE_ATTR[kind] else None
+        self.convs, self.norms = nn.ModuleList(), nn.ModuleList()
+        for _ in range(layers):
+            if kind == "gcn":
+                conv = GCNConv(hidden_dim, hidden_dim)
+            elif kind == "sage":
+                conv = SAGEConv(hidden_dim, hidden_dim)
+            elif kind == "gatv2":
+                conv = GATv2Conv(hidden_dim, hidden_dim // heads, heads=heads, edge_dim=hidden_dim)
+            else:
+                conv = GINEConv(nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.SiLU(),
+                                              nn.Linear(hidden_dim, hidden_dim)), edge_dim=hidden_dim)
+            self.convs.append(conv)
+            self.norms.append(nn.LayerNorm(hidden_dim))
+        self.readout = nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, 1))
+
+    def forward(self, data):
+        h = self.encode(data.x)
+        e = self.edge_encode(data.edge_attr) if self.edge_encode is not None else None
+        for conv, norm in zip(self.convs, self.norms):
+            m = conv(h, data.edge_index) if e is None else conv(h, data.edge_index, e)
+            h = norm(h + F.dropout(F.silu(m), self.dropout, self.training))
+        return self.target_scale_kw * F.softplus(self.readout(h).squeeze(-1))
