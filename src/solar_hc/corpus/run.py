@@ -460,7 +460,16 @@ def supervise(config_path, hours=None):
                 print(utc(), "progress", summary["physical_feeders"], "feeders", summary["graphs"], "graphs", summary["valid_labels"], "labels", flush=True)
                 last_publish = now
             if not active:
-                state["status"] = "disk_reserve_reached" if disk_low else "queue_finished"
+                if disk_low:
+                    # Free space on macOS swings by GBs (system indexers release
+                    # temporary space); wait for it instead of ending the run.
+                    if now - last_publish >= 30:
+                        print(utc(), "disk below reserve; waiting for free space", flush=True)
+                        write_json(state_path, state)
+                        last_publish = now
+                    time.sleep(30)
+                    continue
+                state["status"] = "queue_finished"
                 break
             time.sleep(2)
     except BaseException:
