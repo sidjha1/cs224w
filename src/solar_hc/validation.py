@@ -8,7 +8,9 @@ from .pipeline import prepare
 from .simulator import Simulator
 
 
-def validate(config):
+def validate(config, max_buses=None):
+    if max_buses is not None and (not isinstance(max_buses, int) or max_buses < 1):
+        raise ValueError("max_buses must be a positive integer or None")
     _, snapshot, graph, fingerprint = prepare(config)
     _, output = paths(config)
     checkpoint = read_json(output / "labels.json")
@@ -18,10 +20,17 @@ def validate(config):
     ids = {node["name"]: i for i, node in enumerate(graph["nodes"])}
     expected_mask = torch.zeros(len(ids), dtype=torch.bool)
     checks = {}
-    for bus, record in checkpoint["buses"].items():
-        if record["status"] != "ok":
-            continue
+    valid = [(bus, record) for bus, record in checkpoint["buses"].items() if record["status"] == "ok"]
+    valid.sort(key=lambda pair: (pair[1]["hc_kw"], pair[0]))
+    for bus, record in valid:
         expected_mask[ids[bus]] = True
+        if abs(tensor["y"][ids[bus]].item() - record["hc_kw"]) > 1e-4:
+            raise ValueError(f"Exported target mismatch for {bus}")
+    selected = valid
+    if max_buses is not None and len(valid) > max_buses:
+        indices = [round(i * (len(valid) - 1) / (max_buses - 1)) for i in range(max_buses)] if max_buses > 1 else [len(valid) // 2]
+        selected = [valid[i] for i in indices]
+    for bus, record in selected:
         if not 0 <= record["hc_kw"] < record["upper_bound_kw"] <= config["ceiling_kw"]:
             raise ValueError(f"Invalid capacity bracket at {bus}")
         if record["upper_bound_kw"] - record["hc_kw"] > config["tolerance_kw"]:
@@ -35,13 +44,12 @@ def validate(config):
         high = simulator.evaluate(record["upper_bound_kw"])
         if low["status"] != "ok" or not low["feasible"] or high["status"] != "ok" or high["feasible"]:
             raise ValueError(f"Independent boundary validation failed for {bus}")
-        if abs(tensor["y"][ids[bus]].item() - record["hc_kw"]) > 1e-4:
-            raise ValueError(f"Exported target mismatch for {bus}")
         checks[bus] = {"lower_kw": record["hc_kw"], "upper_kw": record["upper_bound_kw"],
                        "at_lower": low, "at_upper": high}
     if not torch.equal(tensor["label_mask"], expected_mask):
         raise ValueError("Exported label mask mismatch")
     result = {"status": "ok", "validated_buses": len(checks),
+              "total_valid_labels": len(valid), "sampled": len(selected) < len(valid),
               "pending_buses": sum(node["is_load"] for node in graph["nodes"]) - len(checkpoint["buses"]),
               "method": "fresh engine per bus; independent feasible-lower and physically infeasible-upper solves",
               "fingerprint": fingerprint, "checks": checks}

@@ -12,6 +12,36 @@ METERS = {1: 1609.344, 2: 304.8, 3: 1000.0, 4: 1.0,
           5: 0.3048, 6: 0.0254, 7: 0.01, 8: 0.001}
 
 
+def source_component(dss):
+    """Drop inactive tie stubs only when they contain no enabled load or PV."""
+    sources = names(dss.Vsources)
+    if len(sources) != 1:
+        raise ValueError("Pilot requires one voltage source")
+    dss.Vsources.Name(sources[0])
+    root = bus_name(dss.CktElement.BusNames()[0])
+    graph = nx.Graph()
+    graph.add_nodes_from(dss.Circuit.AllBusNames())
+    for interface in (dss.Lines, dss.Transformers):
+        for name in names(interface):
+            interface.Name(name)
+            if not dss.CktElement.Enabled():
+                continue
+            if any(all(dss.CktElement.IsOpen(terminal, conductor)
+                       for conductor in range(1, dss.CktElement.NumConductors() + 1))
+                   for terminal in range(1, dss.CktElement.NumTerminals() + 1)):
+                continue
+            buses = list(dict.fromkeys(bus_name(value) for value in dss.CktElement.BusNames()))
+            for bus in buses[1:]:
+                graph.add_edge(buses[0], bus)
+    active = set(nx.node_connected_component(graph, root))
+    for interface, kind in ((dss.Loads, "load"), (dss.PVsystems, "PV")):
+        for name in names(interface):
+            interface.Name(name)
+            if dss.CktElement.Enabled() and bus_name(dss.CktElement.BusNames()[0]) not in active:
+                raise ValueError(f"Enabled {kind} {name} lies outside the source-connected component")
+    return active, set(graph) - active
+
+
 def orient_tree(nodes, edges, root):
     """Do not silently replace a meshed or disconnected circuit with a tree."""
     graph = nx.MultiGraph()
@@ -48,6 +78,8 @@ def extract_graph(simulator, snapshot):
     root = bus_name(dss.CktElement.BusNames()[0])
     nodes = {}
     for name in dss.Circuit.AllBusNames():
+        if name not in simulator.energized_buses:
+            continue
         dss.Circuit.SetActiveBus(name)
         phases = [int(p) for p in dss.Bus.Nodes() if p != 0]
         voltages = [float(v) for p, v in zip(dss.Bus.Nodes(), dss.Bus.puVmagAngle()[::2]) if p != 0]
@@ -71,6 +103,11 @@ def extract_graph(simulator, snapshot):
     for name in names(dss.Lines):
         dss.Lines.Name(name)
         if not dss.CktElement.Enabled():
+            continue
+        connections = dss.CktElement.BusNames()
+        if not any(bus_name(value) in nodes for value in connections):
+            continue
+        if any(all(dss.CktElement.IsOpen(t, c) for c in range(1, dss.CktElement.NumConductors() + 1)) for t in (1, 2)):
             continue
         if any(dss.CktElement.IsOpen(t, c) for t in (1, 2)
                for c in range(1, dss.CktElement.NumConductors() + 1)):
@@ -98,6 +135,8 @@ def extract_graph(simulator, snapshot):
         if not dss.CktElement.Enabled():
             continue
         connections = dss.CktElement.BusNames()
+        if not any(bus_name(value) in nodes for value in connections):
+            continue
         nc = dss.CktElement.NumConductors()
         terminal_nodes = np.asarray(dss.CktElement.NodeOrder()).reshape(-1, nc).tolist()
         endpoints = list(dict.fromkeys(bus_name(value) for value in connections))
@@ -121,10 +160,21 @@ def extract_graph(simulator, snapshot):
                       "length_m": 0.0, "normal_amps": 0.0,
                       "r_self_mean_ohm": 0.0, "x_self_mean_ohm": 0.0})
     supported = {edge["name"].lower() for edge in edges}
+    shunts = []
     i = dss.PDElements.First()
     while i:
         name = dss.CktElement.Name()
-        if dss.CktElement.Enabled() and dss.CktElement.NumTerminals() > 1 and name.lower() not in supported:
+        touches_source = any(bus_name(value) in nodes for value in dss.CktElement.BusNames())
+        fully_open = any(all(dss.CktElement.IsOpen(t, c) for c in range(1, dss.CktElement.NumConductors() + 1))
+                         for t in range(1, dss.CktElement.NumTerminals() + 1))
+        if not touches_source or fully_open:
+            i = dss.PDElements.Next()
+            continue
+        if dss.CktElement.Enabled() and dss.PDElements.IsShunt():
+            powers = dss.CktElement.Powers()
+            shunts.append({"name": name, "connections": dss.CktElement.BusNames(),
+                           "injection_kw": -sum(powers[::2]), "injection_kvar": -sum(powers[1::2])})
+        elif dss.CktElement.Enabled() and dss.CktElement.NumTerminals() > 1 and name.lower() not in supported:
             raise ValueError(f"Unrepresented series component: {name}")
         i = dss.PDElements.Next()
     order, parents, depths, edges = orient_tree(nodes, edges, root)
@@ -133,6 +183,7 @@ def extract_graph(simulator, snapshot):
     return {"feeder_id": simulator.config["feeder_id"],
             "source_master_key": simulator.config.get("master_key"),
             "profile_index": snapshot.get("profile_index"), "root": root,
-            "nodes": [nodes[name] for name in order], "edges": edges,
+            "nodes": [nodes[name] for name in order], "edges": edges, "shunts": shunts,
             "topology": {"is_tree": True, "node_count": len(nodes), "edge_count": len(edges),
-                         "max_depth": max(depths.values())}}
+                         "max_depth": max(depths.values()), "inactive_bus_count": len(simulator.inactive_buses)},
+            "inactive_buses": sorted(simulator.inactive_buses)}

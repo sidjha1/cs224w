@@ -103,6 +103,46 @@ def test_missing_declared_rating_is_not_replaced_with_opendss_default(config):
     assert s.baseline["feasible"] is None
 
 
+def test_shunt_capacitor_is_retained_without_creating_a_series_tree_edge(config):
+    raw, _ = paths(config)
+    path = raw / "Master.dss"
+    path.write_text(path.read_text().replace("set voltagebases", "new capacitor.bank phases=1 bus1=secondary.1 kv=0.12 kvar=0.5\nset voltagebases"))
+    simulator = Simulator(config)
+    snapshot = make_snapshot(simulator)
+    simulator.apply_snapshot(snapshot)
+    graph = extract_graph(simulator, snapshot)
+    assert graph["topology"]["is_tree"]
+    assert graph["topology"]["edge_count"] == 2
+    assert graph["shunts"][0]["name"].lower() == "capacitor.bank"
+    assert graph["shunts"][0]["injection_kvar"] > 0
+
+
+@pytest.mark.parametrize("stranded_load", [False, True])
+def test_inactive_tie_stubs_are_removed_but_stranded_customers_are_rejected(config, stranded_load):
+    raw, _ = paths(config)
+    path = raw / "Master.dss"
+    extra = '''new line.stub phases=1 bus1=island1.1 bus2=island2.1 r1=0.7 x1=0.3 units=km length=0.01 normamps=115
+new line.tie phases=1 bus1=secondary.1 bus2=island1.1 r1=0.7 x1=0.3 units=km length=0.01 normamps=115 enabled=no
+'''
+    if stranded_load:
+        extra += 'new load.stranded phases=1 bus1=island2.1 kv=0.12 kw=1 kvar=0.1 yearly=day\n'
+    path.write_text(path.read_text().replace("set voltagebases", extra + "set voltagebases"))
+    if stranded_load:
+        with pytest.raises(ValueError, match="outside the source-connected"):
+            Simulator(config)
+        with pytest.raises(ValueError, match="outside the source-connected"):
+            Simulator(config, topology_only=True)
+    else:
+        simulator = Simulator(config)
+        snapshot = make_snapshot(simulator)
+        simulator.apply_snapshot(snapshot)
+        assert simulator.baseline["feasible"]
+        graph = extract_graph(simulator, snapshot)
+        assert graph["topology"]["node_count"] == 3
+        assert graph["topology"]["inactive_bus_count"] == 2
+        assert graph["inactive_buses"] == ["island1", "island2"]
+
+
 def test_snapshot_selection_uses_coincident_profile_values(config):
     s = Simulator(config)
     snapshot = s.select_snapshot()

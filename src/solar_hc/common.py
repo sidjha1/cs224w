@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
+import threading
 
 
 def read_json(path):
@@ -13,7 +15,7 @@ def write_json(path, value):
     """Atomic replacement: interrupted runs never leave partial JSON checkpoints."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary = path.with_suffix(f"{path.suffix}.{os.getpid()}.{threading.get_ident()}.tmp")
     temporary.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n")
     temporary.replace(path)
 
@@ -37,6 +39,8 @@ def load_config(path):
         raise ValueError("Require 0 < tolerance < initial <= ceiling")
     if config["audit_points"] < 3:
         raise ValueError("audit_points must be >= 3")
+    if "max_snapshot_attempts" in config and (not isinstance(config["max_snapshot_attempts"], int) or config["max_snapshot_attempts"] < 1):
+        raise ValueError("max_snapshot_attempts must be a positive integer")
     lo, hi = config["daytime_hours"]
     if not 0 <= lo < hi < 24:
         raise ValueError("Invalid daytime window")

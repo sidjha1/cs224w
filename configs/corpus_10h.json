@@ -1,0 +1,39 @@
+{
+  "buses_per_snapshot": 128,
+  "candidate_feeders_per_region": 10000,
+  "deadline_at": "2026-12-09T11:18:59+00:00",
+  "download_workers": 12,
+  "feeders_per_region": 0,
+  "finalization_seconds": 60,
+  "hours": [
+    9.0,
+    12.0,
+    15.0
+  ],
+  "inventory_dir": "../data/inventory",
+  "maximum_customers": 1000000,
+  "minimum_customers": 1,
+  "minimum_free_bytes": 5368709120,
+  "minimum_valid_labels_per_snapshot": 1,
+  "output_dir": "../data/training_10h",
+  "regions": [
+    "SFO",
+    "GSO",
+    "AUS"
+  ],
+  "scenarios": [
+    "base_timeseries",
+    "solar_low_batteries_none_timeseries"
+  ],
+  "season_days": [
+    45,
+    135,
+    225,
+    315
+  ],
+  "seed": 224,
+  "snapshot_alternatives": 3,
+  "started_at": "2026-12-09T01:18:59+00:00",
+  "template_config": "sfo_pilot.json",
+  "worker_timeout_seconds": 2400
+}

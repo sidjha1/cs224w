@@ -36,7 +36,7 @@ def declared_ratings(raw):
 
 
 class Simulator:
-    def __init__(self, config):
+    def __init__(self, config, topology_only=False):
         self.config = config
         self.dss = default_dss.NewContext()
         self.dss.Basic.AllowChangeDir(False)
@@ -56,13 +56,27 @@ class Simulator:
                 break
             if re.match(r"(?i)new\s+(monitor|energymeter)\.", stripped):
                 continue
+            if topology_only and re.match(r"(?i)new\s+(load|loadshape|pvsystem|storage|invcontrol|expcontrol)\.", stripped):
+                if re.match(r"(?i)new\s+load\.", stripped):
+                    safe.append(re.sub(r'(?i)\b(?:yearly|daily|duty)\s*=\s*(?:"[^"]*"|[^\s]+)', '', line))
+                continue
             if re.match(r"(?i)(redirect|buscoords)\s+", stripped):
                 command, relative = stripped.split(maxsplit=1)
+                if topology_only and re.match(r"(?i)(load|pv|storage|batter)", Path(relative).name):
+                    if Path(relative).name.lower() == "loads.dss":
+                        # Keep actual customer bus connections in the preflight,
+                        # while avoiding annual-profile dependencies.
+                        loads = re.sub(r'(?i)\b(?:yearly|daily|duty)\s*=\s*(?:"[^"]*"|[^\s]+)',
+                                       '', (master.parent / relative).read_text())
+                        temporary_loads = output / "topology_loads.dss"
+                        temporary_loads.write_text(loads)
+                        safe.append(f'redirect "{temporary_loads}"')
+                    continue
                 line = f'{command} "{(master.parent / relative).resolve()}"'
             safe.append(line)
         # Redirected files contain relative CSV references. DSS resolves these
         # against the redirect file directory even with AllowChangeDir disabled.
-        entry = output / "snapshot_master.dss"
+        entry = output / ("topology_master.dss" if topology_only else "snapshot_master.dss")
         entry.write_text("\n".join(safe) + "\n")
         self.dss.Text.Command(f'compile "{entry}"')
         if names(self.dss.Generators) or names(self.dss.Storages):
@@ -71,6 +85,8 @@ class Simulator:
         self.dss.Text.Command(f'set datapath="{output}"')
         self.dss.Text.Command("set mode=snapshot controlmode=static maxiterations=100 maxcontroliter=100 tolerance=1e-8")
         self.loads = self.load_records()
+        from .graph import source_component
+        self.energized_buses, self.inactive_buses = source_component(self.dss)
 
     def load_records(self):
         records = []
@@ -114,7 +130,9 @@ class Simulator:
         lo, hi = self.config["daytime_hours"]
         candidates = np.flatnonzero((hours >= lo) & (hours <= hi))
         rejected = []
-        for index in sorted(candidates, key=lambda i: (total[i], i)):
+        ranked = sorted(candidates, key=lambda i: (total[i], i))
+        attempt_limit = self.config.get("max_snapshot_attempts", len(ranked))
+        for index in ranked[:attempt_limit]:
             index = int(index)
             loads = []
             for record in self.loads:
@@ -144,8 +162,10 @@ class Simulator:
             if len(rejected) % 100 == 0:
                 print(f"Rejected {len(rejected)} baseline-infeasible daytime snapshots", flush=True)
         _, output = paths(self.config)
-        write_json(output / "baseline_audit.json", {"status": "no_feasible_snapshot", "rejected": rejected})
-        raise ValueError("No baseline-feasible daytime snapshot exists; see baseline_audit.json")
+        status = "snapshot_search_limit" if attempt_limit < len(ranked) else "no_feasible_snapshot"
+        write_json(output / "baseline_audit.json", {"status": status, "rejected": rejected,
+                                                  "total_candidate_snapshots": len(ranked)})
+        raise ValueError(f"{status}: no feasible snapshot found in {len(rejected)} attempts; see baseline_audit.json")
 
     def apply_snapshot(self, snapshot):
         for name in getattr(self, "injections", []):
@@ -225,6 +245,10 @@ class Simulator:
             self.dss.Lines.Name(name)
             if not self.dss.CktElement.Enabled():
                 continue
+            if not any(bus_name(value) in self.energized_buses for value in self.dss.CktElement.BusNames()):
+                continue
+            if any(all(self.dss.CktElement.IsOpen(t, c) for c in range(1, self.dss.CktElement.NumConductors() + 1)) for t in (1, 2)):
+                continue
             explicit = self.declared.get(("line", name.lower()), {}).get("normamps")
             inherited = self.declared.get(("linecode", self.dss.Lines.LineCode().lower()), {}).get("normamps")
             limit = self.dss.CktElement.NormalAmps() if explicit is not None or inherited is not None else 0
@@ -233,6 +257,8 @@ class Simulator:
         for name in names(self.dss.Transformers):
             self.dss.Transformers.Name(name)
             if not self.dss.CktElement.Enabled():
+                continue
+            if not any(bus_name(value) in self.energized_buses for value in self.dss.CktElement.BusNames()):
                 continue
             phases = self.dss.CktElement.NumPhases()
             normal_kva = (float(self.dss.Properties.Value("normhkva"))
@@ -259,6 +285,8 @@ class Simulator:
         violations, missing = [], []
         voltages = []
         for name in self.dss.Circuit.AllBusNames():
+            if name not in self.energized_buses:
+                continue
             self.dss.Circuit.SetActiveBus(name)
             if self.dss.Bus.kVBase() <= 0:
                 missing.append(f"voltage_base:{name}")

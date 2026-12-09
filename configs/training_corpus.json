@@ -1,0 +1,21 @@
+{
+  "output_dir": "../data/training_corpus",
+  "inventory_dir": "../data/inventory",
+  "template_config": "sfo_pilot.json",
+  "seed": 224,
+  "regions": ["SFO", "GSO", "AUS"],
+  "feeders_per_region": 20,
+  "candidate_feeders_per_region": 32,
+  "minimum_customers": 20,
+  "maximum_customers": 350,
+  "scenarios": ["base_timeseries", "solar_low_batteries_none_timeseries"],
+  "season_days": [45, 135, 225, 315],
+  "hours": [9.0, 12.0, 15.0],
+  "snapshot_alternatives": 3,
+  "buses_per_snapshot": 24,
+  "minimum_valid_labels_per_snapshot": 12,
+  "minimum_snapshots_per_feeder": 8,
+  "download_workers": 16,
+  "minimum_total_graphs": 800,
+  "minimum_total_labels": 16000
+}

@@ -63,7 +63,7 @@ def prepare(config):
     return simulator, snapshot, graph, fingerprint
 
 
-def label(config, max_buses=None, prepared=None):
+def label(config, max_buses=None, prepared=None, candidate_buses=None):
     if prepared is None:
         prepared = prepare(config)
     simulator, snapshot, graph, fingerprint = prepared
@@ -74,7 +74,10 @@ def label(config, max_buses=None, prepared=None):
         raise ValueError("Checkpoint mismatch; use a different data_dir")
     labels = checkpoint["buses"]
     candidates = [node["name"] for node in graph["nodes"] if node["is_load"]]
-    pending = [name for name in candidates if name not in labels]
+    order = candidates if candidate_buses is None else list(candidate_buses)
+    if len(set(order)) != len(order) or not set(order) <= set(candidates):
+        raise ValueError("Requested buses must be distinct customer buses in this graph")
+    pending = [name for name in order if name not in labels]
     if max_buses is not None:
         pending = pending[:max_buses]
     for name in pending:

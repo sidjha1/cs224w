@@ -1,0 +1,24 @@
+{
+  "template_config": "sfo_pilot.json",
+  "output_dir": "../data/multifeeder_pilot_v3",
+  "inventory_dir": "../data/inventory",
+  "seed": 224,
+  "scenarios": ["base_timeseries"],
+  "max_buses_per_feeder": 32,
+  "validation_buses_per_feeder": 3,
+  "max_snapshot_attempts": 100,
+  "timeout_seconds_per_feeder": 300,
+  "download_workers": 16,
+  "reuse_http_connections": true,
+  "exclude_feeder_ids": ["SFO_P1U_p1uhs0_1247--p1udt942"],
+  "strata": [
+    {"name": "sfo-urban-small", "region": "SFO", "environment": "urban", "size": "small", "min_customers": 25, "max_customers": 100, "target_customers": 50},
+    {"name": "sfo-rural-small", "region": "SFO", "environment": "rural", "size": "small", "min_customers": 25, "max_customers": 100, "target_customers": 50},
+    {"name": "gso-industrial-small", "region": "GSO", "environment": "industrial", "size": "small", "min_customers": 25, "max_customers": 100, "target_customers": 50},
+    {"name": "sfo-urban-medium", "region": "SFO", "environment": "urban", "size": "medium", "min_customers": 250, "max_customers": 500, "target_customers": 350},
+    {"name": "sfo-rural-medium", "region": "SFO", "environment": "rural", "size": "medium", "min_customers": 250, "max_customers": 500, "target_customers": 350},
+    {"name": "sfo-urban-large", "region": "SFO", "environment": "urban", "size": "large", "min_customers": 800, "max_customers": 1500, "target_customers": 1000},
+    {"name": "sfo-rural-large", "region": "SFO", "environment": "rural", "size": "large", "min_customers": 800, "max_customers": 1500, "target_customers": 1000},
+    {"name": "aus-urban-large", "region": "AUS", "environment": "urban", "size": "large", "min_customers": 800, "max_customers": 1500, "target_customers": 1000}
+  ]
+}

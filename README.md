@@ -140,10 +140,147 @@ to the planned 70/15/15 feeder split. This pilot cannot measure generalization.
 
 The extractor checks for a connected radial multigraph and preserves split-phase
 three-winding transformers as one edge when they connect two distinct buses.
-Meshed/disconnected networks, open/partially open lines, unsupported series
-components, and transformers with more than two distinct terminal buses cause
-explicit errors rather than topology simplification. Existing PV is supported as
+Extraction uses the source-connected component. Inactive tie-line stubs with no
+enabled loads/PV are removed and listed in graph metadata; stranded loads/PV are
+rejected. Shunt capacitors/reactors remain in the simulator and graph metadata,
+without being mistaken for series tree edges. Meshed networks, partially open
+lines, unsupported series components, and transformers with more than two distinct
+terminal buses cause explicit errors. Existing PV is supported as
 described below. Battery storage and non-PV generator scenarios are still rejected.
+
+## Multi-feeder benchmark
+
+The bounded pilot batch selects eight physical feeders from the 2016 source
+metrics: urban/rural SFO cases at small (25–100), medium (250–500), and large
+(800–1,500) customer counts, plus a small industrial GSO case and a large urban
+AUS case. These size groups refer to **source customer counts**, not extracted
+bus counts. Source metadata must report zero closed loops; actual topology is
+still validated. Selection and exclusions are recorded rather than replacing
+failed feeders with undisclosed alternatives.
+
+```sh
+.venv/bin/python -m solar_hc.batch --plan-only
+.venv/bin/python -m solar_hc.batch
+```
+
+Settings are in `configs/multifeeder_pilot.json`. The default labels **up to 32
+customer buses per usable feeder**, stratified across tree depths, and independently
+re-solves three low/middle/high HC brackets. This is a sampled benchmark dataset;
+other customer buses intentionally remain unlabeled. It does not launch training.
+
+The runner downloads topology definitions first and checks the tree representation
+before fetching annual profiles. Downloads share a checksum-verified source cache,
+with hard links where supported. Batch downloads use 16 workers with one persistent
+HTTP session per thread. Each feeder runs in an isolated process with a
+five-minute default timeout and a maximum of 100 low-load baseline attempts.
+Reaching that snapshot limit means feasibility was not established within the
+budget; it does not prove the feeder has no feasible snapshot.
+
+Outputs under `data/multifeeder_pilot_v3/` include:
+
+- `selection.json`: selected feeder IDs, source metrics and customer counts.
+- `batch.json`: job statuses, attempt history, settings and curation code hashes.
+- `jobs/<job_id>/`: config, stage progress, logs, failure traceback and result.
+- `datasets/<scenario>/`: source files, snapshots, graph exports and sampled labels.
+- `report.json` / `report.csv`: wall-clock stage timings, peak memory, label coverage,
+  validation counts, exclusions and errors. Storage reports distinguish logical
+  file sizes from unique files / allocated bytes when hard links are present.
+- `dataset_manifest.json` / `splits.json`: only usable, validated samples, split by
+  physical feeder. `training_config.json` prepares their paths for a later run.
+
+Repeated invocations skip completed and recorded failed/excluded jobs, and resume
+interrupted jobs. Use `--retry-failed` to retry failures explicitly, `--max-jobs 1`
+to execute one additional job, or `--output-dir data/another-batch` for a distinct
+experiment. Labels already checkpointed inside an interrupted job are reused.
+Dataset source/config/code changes require a separate experiment directory.
+
+Wall time includes downloads, parsing, snapshot selection, labeling, exports,
+sampled validation and process startup. Search-only timing is recorded separately.
+Cache reuse and failures must be considered before extrapolating these results.
+
+## Training corpus (deadline-bound, resumable)
+
+`solar_hc.corpus` builds the largest dataset it can within a wall-clock budget.
+It walks every eligible SMART-DS 2016 feeder in SFO, GSO and AUS (smallest and
+already-cached first, cycling through environment/size strata) and runs one worker
+process per region. Each physical feeder yields up to **24 graphs**: 4 seasons
+(days 45/135/225/315, ±20-day seeded alternatives) × 3 hours (9:00, 12:00, 15:00)
+× 2 PV scenarios (`base_timeseries`, `solar_low_batteries_none_timeseries`). Each
+graph labels up to 128 depth-stratified customer buses. Settings live in
+`configs/corpus_10h.json`; outputs go to `data/training_10h/`.
+
+### Setup (once per machine)
+
+```sh
+git clone https://github.com/sidjha1/cs224w.git && cd cs224w
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m pytest -q tests/test_corpus.py tests/test_batch.py   # sanity check
+```
+
+### Run, monitor, stop, resume
+
+All commands run from the repository root.
+
+```sh
+python3 scripts/dataset.py start --hours 10    # first run: give it a wall-clock budget
+python3 scripts/dataset.py status              # counts, splits, what each worker is doing
+tail -f data/training_10h/supervisor.log       # progress line every 30 s
+python3 scripts/dataset.py stop                # graceful; finished work is kept
+python3 scripts/dataset.py resume --hours 6    # continue later with a new budget
+```
+
+The supervisor detaches from the terminal, so closing the shell is fine. On macOS
+it holds `caffeinate` so the machine does not idle-sleep, but closing the lid or
+shutting down still interrupts it. Nothing is lost: completed samples are final,
+labels checkpoint after every bus, and failed or interrupted feeders are retried
+on resume. Code changes do not block resuming. Changing settings in
+`configs/corpus_10h.json` does, so copy the config and point `output_dir` at a
+new directory for a different experiment.
+
+### Downloads
+
+All source data comes from the public OEDI bucket in AWS `us-west-2` (Oregon);
+there is no European mirror and Transfer Acceleration is not enabled. Feeder
+annual load profiles are the bottleneck. To speed this up:
+
+- A **prefetcher** per region (started automatically, log in
+  `data/training_10h/prefetch/<REGION>.log`) downloads the next three queued
+  feeders into the shared cache `data/smartds_source_cache/` while workers label.
+- Transatlantic paths can be lossy (some TCP connections trickle at ~10 KB/s while
+  fresh ones run at >1 MB/s). Each file has a total time budget; slow transfers
+  are abandoned and retried on a new connection (up to 8 attempts).
+- Downloads stop when free disk space drops below 5 GiB (prefetch stops at 15 GiB).
+  Finished feeders are compacted to the exact sampled profile rows, and cached
+  annual profiles are evicted when space gets low.
+
+**Do not launch from a sandboxed agent or behind a VPN/socket filter.** A run
+started inside a coding agent's network sandbox failed every download with
+`ProxyError ... 403 Forbidden`; VPN clients with socket-filter extensions (e.g.
+Cisco Secure Client) can stall command-line downloads. If downloads fail, check
+`env | grep -i proxy` and run `curl -I https://oedi-data-lake.s3.amazonaws.com/`.
+
+### Outputs (`data/training_10h/`)
+
+- `summary.json`: validated counts, coverage by region/scenario/season, split sizes.
+- `dataset_manifest.json`: validated, deduplicated, training-eligible samples only.
+- `splits.json`: train/val/test split **by physical feeder** (all of a feeder's
+  graphs stay together). Splits are regenerated as feeders arrive, so stop the run
+  before training.
+- `training_config.json`: ready for `solar_hc.learning.train` once stopped.
+- `samples/<feeder>/<scenario>/<slot>/`: `graph.pt`, `graph.json`, `labels.json`,
+  `snapshot.json`, `validation.json`, etc.
+- `replay/`: compact source models and exact sampled profile rows for replay.
+- `jobs/<feeder>/`: per-feeder worker log, progress, errors and result.
+
+Buses without a valid label have `label_mask=False`; do not treat them as
+zero-capacity. Snapshots are baseline-feasible seasonal/daytime AC operating
+points, not annual worst cases. Ordering favors smaller and cached feeders, so
+coverage is not population-representative.
+
+Collaborators running separate machines all start from the same feeder order. To
+split the work, give each machine its own copy of the config with a disjoint
+`regions` list and its own `output_dir`.
 
 ## Existing PV scenarios
 
