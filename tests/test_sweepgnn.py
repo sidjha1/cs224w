@@ -108,5 +108,8 @@ def test_overrides_parse_json_and_apply(tmp_path):
     cfg.write_text('{"graphs": [], "split_file": "s.json", "output_dir": "o", "epochs": 1, "batch_size": 4,'
                    ' "hidden_dim": 8, "learning_rate": 0.001, "weight_decay": 0, "gradient_clip_norm": 1,'
                    ' "patience": null, "pv_request_sizes_kw": [5]}')
-    c = load_config(cfg, overrides={"batch_size": 32, "sweeps": "down"})
-    assert c["batch_size"] == 32 and c["sweeps"] == "down" and c["aggregation"] == "sum"
+    c = load_config(cfg, overrides={"batch_size": 32, "sweeps": "down", "loss": "log_l1"})
+    assert c["batch_size"] == 32 and c["sweeps"] == "down" and c["aggregation"] == "sum" and c["loss"] == "log_l1"
+    assert load_config(cfg)["loss"] == "l1"  # default unchanged
+    with pytest.raises(ValueError, match="loss"):
+        load_config(cfg, overrides={"loss": "mse"})

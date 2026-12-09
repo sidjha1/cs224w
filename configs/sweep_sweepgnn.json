@@ -13,7 +13,8 @@
     "sweeps": "both",
     "edge_features": true,
     "aggregation": "sum",
-    "seed": 0
+    "seed": 0,
+    "loss": "log_l1"
   },
   "runs": {
     "main_s0": {},
@@ -22,6 +23,9 @@
     },
     "main_s2": {
       "seed": 2
+    },
+    "main_l1_s0": {
+      "loss": "l1"
     },
     "abl_up_only": {
       "sweeps": "up"
@@ -41,24 +45,78 @@
     "abl_h128": {
       "hidden_dim": 128
     },
-    "holdout_AUS": {
-      "splits": "configs/splits/holdout_AUS.json"
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0
     },
-    "holdout_GSO": {
-      "splits": "configs/splits/holdout_GSO.json"
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1
     },
-    "holdout_SFO": {
-      "splits": "configs/splits/holdout_SFO.json"
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2
     },
-    "scale_10": {
-      "splits": "configs/splits/scale_10.json"
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0
     },
-    "scale_25": {
-      "splits": "configs/splits/scale_25.json"
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1
     },
-    "scale_50": {
-      "splits": "configs/splits/scale_50.json"
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2
+    },
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0
+    },
+    "scale_10_s1": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 1
+    },
+    "scale_10_s2": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 2
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0
+    },
+    "scale_25_s1": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 1
+    },
+    "scale_25_s2": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 2
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0
+    },
+    "scale_50_s1": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 1
+    },
+    "scale_50_s2": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 2
     }
   },
-  "notes": "Settings match the GCN anchor (no dropout, wd 1e-4, no schedule, L1 in kW, batch 32, patience 20). Ablations are single-seed; add seeds for any within ~1 kW of main. scale_<pct> train on nested, region-stratified subsets of the train feeders (100% = main_s0); score test with --trained-on scale_<pct>."
+  "notes": "Loss is log_l1 (L1 on log1p kW), matching the best GCN setting (gcn l8 + admittance + log_l1); main_l1_s0 is the kW-L1 comparison. Otherwise matches the GCN anchor (no dropout, wd 1e-4, no schedule, batch 32, patience 20). Holdout and scaling runs have 3 seeds; ablations are single-seed; add seeds for any within ~1 kW of main. scale_<pct> train on nested, region-stratified subsets of the train feeders (100% = main_s0); score test with --trained-on scale_<pct>."
 }

@@ -61,7 +61,25 @@ def choose_device(name):
     return torch.device(name)
 
 
-def train_epoch(model, loader, optimizer, device, requests, gradient_clip_norm):
+LOSSES = ("l1", "log_l1", "huber")
+
+
+def loss_fn(name, pred, target, scale):
+    """Training objective, shared by SweepGNN and the PyG baselines.
+
+    l1: MAE in kW / scale. log_l1: MAE on log1p(kW), i.e. relative error, robust to the >= 1 MW tail.
+    huber: Huber on kW / scale with delta 1 (quadratic below `scale` kW).
+    """
+    if name == "l1":
+        return nn.functional.l1_loss(pred, target) / scale
+    if name == "log_l1":
+        return nn.functional.l1_loss(torch.log1p(pred), torch.log1p(target))
+    if name == "huber":
+        return nn.functional.huber_loss(pred / scale, target / scale, delta=1.0)
+    raise ValueError(f"loss must be one of {LOSSES}, got {name!r}")
+
+
+def train_epoch(model, loader, optimizer, device, requests, gradient_clip_norm, loss="l1"):
     model.train()
     metrics = RegressionMetrics(requests)
     for graph in loader:
@@ -73,10 +91,10 @@ def train_epoch(model, loader, optimizer, device, requests, gradient_clip_norm):
         selected = prediction[graph.label_mask]
         target = graph.y[graph.label_mask]
         # A fixed positive scale changes gradient magnitude, not the MAE optimum.
-        loss = nn.functional.l1_loss(selected, target) / model.target_scale_kw
-        if not torch.isfinite(loss):
+        objective = loss_fn(loss, selected, target, model.target_scale_kw)
+        if not torch.isfinite(objective):
             raise FloatingPointError("Nonfinite training loss")
-        loss.backward()
+        objective.backward()
         nn.utils.clip_grad_norm_(model.parameters(), gradient_clip_norm, error_if_nonfinite=True)
         optimizer.step()
         metrics.update(selected, target)
@@ -120,7 +138,7 @@ def parse_overrides(pairs):
     return out
 
 
-ABLATION_DEFAULTS = {"sweeps": "both", "edge_features": True, "aggregation": "sum"}
+ABLATION_DEFAULTS = {"sweeps": "both", "edge_features": True, "aggregation": "sum", "loss": "l1"}
 
 
 def load_config(path, output_dir=None, split_file=None, overrides=None):
@@ -137,6 +155,8 @@ def load_config(path, output_dir=None, split_file=None, overrides=None):
         raise ValueError("Invalid optimizer settings")
     if config["patience"] is not None and (not isinstance(config["patience"], int) or config["patience"] <= 0):
         raise ValueError("patience must be null or a positive integer")
+    if config["loss"] not in LOSSES:
+        raise ValueError(f"loss must be one of {LOSSES}")
     if not config["pv_request_sizes_kw"] or any(request <= 0 for request in config["pv_request_sizes_kw"]):
         raise ValueError("PV request sizes must be positive")
     return config
@@ -184,7 +204,7 @@ def train(config):
     for epoch in range(1, config["epochs"] + 1):
         epoch_start = time.perf_counter()
         train_metrics = train_epoch(model, loaders["train"], optimizer, device,
-                                    config["pv_request_sizes_kw"], config["gradient_clip_norm"])
+                                    config["pv_request_sizes_kw"], config["gradient_clip_norm"], config["loss"])
         val_metrics = evaluate(model, loaders["val"], device, config["pv_request_sizes_kw"]) if has_validation else None
         row = {"epoch": epoch, "train": train_metrics, "val": val_metrics,
                "elapsed_seconds": time.perf_counter() - epoch_start}

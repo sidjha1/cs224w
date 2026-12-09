@@ -24,7 +24,7 @@ from torch_geometric.loader import DataLoader
 from .data import fit_feature_stats, load_splits
 from .evaluate import DEFAULT_DATASET, write_predictions
 from .pyg import KINDS, MPNN, USES_EDGE_ATTR, impedance_magnitude, to_pyg
-from .train import choose_device
+from .train import choose_device, loss_fn  # noqa: F401 (loss_fn re-exported)
 
 
 def load_dataset(root, keep_edge_attr=True, edge_weight="none", split_file=None):
@@ -47,14 +47,6 @@ def load_dataset(root, keep_edge_attr=True, edge_weight="none", split_file=None)
     return data, schema, ref
 
 
-def loss_fn(name, pred, target, scale):
-    if name == "l1":
-        return nn.functional.l1_loss(pred, target) / scale
-    if name == "log_l1":
-        return nn.functional.l1_loss(torch.log1p(pred), torch.log1p(target))
-    if name == "huber":  # quadratic below `scale` kW, linear above
-        return nn.functional.huber_loss(pred / scale, target / scale, delta=1.0)
-    raise ValueError(name)
 
 
 @torch.no_grad()

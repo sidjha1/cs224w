@@ -1,0 +1,66 @@
+{
+  "name": "overnight_gcn",
+  "base": {
+    "model": "gcn",
+    "layers": 8,
+    "hidden": 64,
+    "epochs": 150,
+    "patience": 20,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "scheduler": "none",
+    "loss": "log_l1",
+    "edge_weight": "admittance"
+  },
+  "runs": {
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0
+    },
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1
+    },
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2
+    },
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0
+    },
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1
+    },
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2
+    },
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0
+    }
+  },
+  "notes": "Final GCN (gcn-l8-admit-log). Release-split seeds 0-2 are runs/release/seeds_gcn/admit_l8_log_s*. Region holdout x3 seeds; data scaling x1 seed (optional for non-SweepGNN baselines)."
+}
