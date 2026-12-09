@@ -1,0 +1,21 @@
+{
+  "name": "sweep_sweepgnn",
+  "base": {"trainer": "sweepgnn", "batch_size": 32, "device": "cpu", "epochs": 150, "patience": 20,
+           "hidden_dim": 64, "dropout": 0.0, "weight_decay": 0.0001, "learning_rate": 0.001,
+           "sweeps": "both", "edge_features": true, "aggregation": "sum", "seed": 0},
+  "runs": {
+    "main_s0": {},
+    "main_s1": {"seed": 1},
+    "main_s2": {"seed": 2},
+    "abl_up_only":   {"sweeps": "up"},
+    "abl_down_only": {"sweeps": "down"},
+    "abl_no_edges":  {"edge_features": false},
+    "abl_mean_agg":  {"aggregation": "mean"},
+    "abl_h32":       {"hidden_dim": 32},
+    "abl_h128":      {"hidden_dim": 128},
+    "holdout_AUS":   {"splits": "configs/splits/holdout_AUS.json"},
+    "holdout_GSO":   {"splits": "configs/splits/holdout_GSO.json"},
+    "holdout_SFO":   {"splits": "configs/splits/holdout_SFO.json"}
+  },
+  "notes": "Settings match the GCN anchor (no dropout, wd 1e-4, no schedule, L1 in kW, batch 32, patience 20). Ablations are single-seed; add seeds for any within ~1 kW of main. Data-scaling runs are not here yet."
+}

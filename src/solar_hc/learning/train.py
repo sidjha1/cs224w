@@ -106,9 +106,26 @@ def save_checkpoint(path, *, model, optimizer, epoch, config, schema, records, m
     temporary.replace(path)
 
 
-def load_config(path, output_dir=None, split_file=None):
+def parse_overrides(pairs):
+    """--set key=value pairs; values are JSON when possible (32, 0.1, true, "up")."""
+    out = {}
+    for pair in pairs or []:
+        key, _, value = pair.partition("=")
+        if not key or not _:
+            raise ValueError(f"--set expects key=value, got {pair!r}")
+        try:
+            out[key] = json.loads(value)
+        except json.JSONDecodeError:
+            out[key] = value
+    return out
+
+
+ABLATION_DEFAULTS = {"sweeps": "both", "edge_features": True, "aggregation": "sum"}
+
+
+def load_config(path, output_dir=None, split_file=None, overrides=None):
     path = Path(path).resolve()
-    config = read_json(path)
+    config = {**ABLATION_DEFAULTS, **read_json(path), **(overrides or {})}
     config["graphs"] = [str((path.parent / value).resolve()) for value in config["graphs"]]
     # --split-file (relative to the current directory) overrides, e.g. a region holdout.
     config["split_file"] = str(Path(split_file).resolve() if split_file else (path.parent / config["split_file"]).resolve())
@@ -140,7 +157,8 @@ def train(config):
         raise FileExistsError(f"Output directory must be empty: {output}. Choose --output-dir for a new run.")
     model = SweepGNN(node_dim=len(schema["node_features"]), edge_dim=len(schema["edge_features"]),
                      hidden_dim=config["hidden_dim"], dropout=config["dropout"],
-                     target_scale_kw=config["target_scale_kw"])
+                     target_scale_kw=config["target_scale_kw"], sweeps=config["sweeps"],
+                     edge_features=config["edge_features"], aggregation=config["aggregation"])
     model.set_feature_stats(fit_feature_stats(groups["train"]))
     model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config["learning_rate"], weight_decay=config["weight_decay"])
@@ -212,8 +230,15 @@ def main():
     parser.add_argument("--config", default="configs/sweepgnn.json")
     parser.add_argument("--output-dir", help="New experiment directory, relative to the current directory")
     parser.add_argument("--split-file", help="Override the config's splits, e.g. configs/splits/holdout_GSO.json")
+    parser.add_argument("--set", action="append", metavar="KEY=VALUE",
+                        help="Override a config value, repeatable: --set batch_size=32 --set sweeps=up "
+                             "--set edge_features=false --set aggregation=mean --set hidden_dim=128 --set seed=1 "
+                             "--set device=cpu")
+    parser.add_argument("--threads", type=int, default=0, help="CPU threads (0 = torch default)")
     args = parser.parse_args()
-    print(json.dumps(train(load_config(args.config, args.output_dir, args.split_file)), indent=2))
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    print(json.dumps(train(load_config(args.config, args.output_dir, args.split_file, parse_overrides(args.set))), indent=2))
 
 
 if __name__ == "__main__":

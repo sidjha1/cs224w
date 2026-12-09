@@ -398,6 +398,33 @@ model = SweepGNN(node_dim=graph.x.shape[1], edge_dim=graph.down_attr.shape[1])
 prediction_kw = model(batch)  # One prediction per bus, in the export's node order.
 ```
 
+### Ablations and overrides
+
+`SweepGNN(sweeps=..., edge_features=..., aggregation=...)` supports the ablations in the report plan.
+The defaults reproduce the model above, and old checkpoints still load:
+
+| option | effect |
+|---|---|
+| `sweeps="up"` | upward sweep only; each bus sees only its subtree (`HC = readout(u)`) |
+| `sweeps="down"` | downward sweep only; `u_v` is replaced by a node encoder, so each bus sees only its path to the substation |
+| `edge_features=False` | messages get no edge (impedance/rating) inputs |
+| `aggregation="mean"` | mean instead of sum over children |
+| `hidden_dim=32/128` | width |
+
+Set them from the command line without editing configs (`--set` is repeatable; values are parsed as JSON):
+
+```sh
+.venv/bin/python -m solar_hc.learning.train --config data/training-corpus-2026-12-09/training_config.json \
+  --output-dir runs/release/sweepgnn_up_s0 --threads 3 \
+  --set batch_size=32 --set device=cpu --set sweeps=up --set seed=0
+# region holdout: add --split-file configs/splits/holdout_GSO.json
+```
+
+Use `batch_size=32` and `device=cpu`: the release config's batch size of 4 is slow, and on a Mac MPS doesn't help.
+One epoch takes about 40 s on a MacBook Air with other jobs running, using about 1.2 GB of RAM.
+`configs/sweep_sweepgnn.json` (run with `scripts/sweep.py`) has the main runs (3 seeds), all ablations and the
+three region holdouts. In a sweep config, `"trainer": "sweepgnn"` selects this trainer, and other keys become `--set`.
+
 ### Training when ready
 
 No training starts on import. To launch it explicitly later:

@@ -116,7 +116,7 @@ Reference (train-median, test MAE in kW): holdout AUS 94.6, GSO 95.6, SFO 86.6 (
 
 | Person | Owns | Status |
 |---|---|---|
-| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs (3 seeds); ablations (upward only, downward only, no edge features, sum vs mean, hidden 32/64/128); data scaling (25/50/100% of train feeders) | GCN tuned (14-run sweep); 3-seed confirmation running; test scoring next. SweepGNN not started |
+| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs (3 seeds); ablations (upward only, downward only, no edge features, sum vs mean, hidden 32/64/128); data scaling (25/50/100% of train feeders) | GCN tuned (14-run sweep); 3-seed confirmation running; test scoring next. SweepGNN ablation code done (`--set sweeps=up\|down`, `edge_features=false`, `aggregation=mean`, `hidden_dim`); runs in `configs/sweep_sweepgnn.json` not started. Data-scaling option not written yet |
 | A | **Non-graph baselines**: MLP on node features; LightGBM on node features plus tree-path features (cumulative r/x to the substation, depth, downstream load). The train-median reference is in `solar_hc/learning/baselines.py` as a template. Also the **speed comparison**: inference time vs OpenDSS `search_seconds` in `dataset_manifest.json`. | not started (`pip install lightgbm`) |
 | B | **GNN baselines**: GraphSAGE, GATv2, GINE with `train_pyg`. Start from the GCN findings: no dropout, weight decay 1e-4, no LR schedule, 4–8 layers. Then a layer sweep (2/4/8/16) for the error-vs-depth plot. | not started |
 | All | **Region holdout of your own models** (section 4a). Plots: error vs depth and feeder size, per-region and per-environment breakdowns; write-up | — |

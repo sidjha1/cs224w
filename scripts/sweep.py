@@ -78,8 +78,19 @@ def main():
         if not preds.exists():
             if out.exists():  # interrupted earlier: start that run over
                 subprocess.run(["rm", "-rf", str(out)], check=True)
-            command = [str(REPO / ".venv/bin/python"), "-W", "ignore", "-m", "solar_hc.learning.train_pyg",
-                       *flags(settings), "--threads", str(args.threads), "--out", str(out)]
+            python = [str(REPO / ".venv/bin/python"), "-W", "ignore", "-m"]
+            if settings.get("trainer") == "sweepgnn":
+                # SweepGNN: release training_config.json + --set overrides (batch_size, sweeps, ...).
+                extra = {k: v for k, v in settings.items() if k not in ("trainer", "splits")}
+                command = python + ["solar_hc.learning.train", "--config", str(ev.DEFAULT_DATASET / "training_config.json"),
+                                    "--output-dir", str(out), "--threads", str(args.threads)]
+                if settings.get("splits"):
+                    command += ["--split-file", str(REPO / settings["splits"])]
+                for key, value in extra.items():
+                    command += ["--set", f"{key}={json.dumps(value)}"]
+            else:
+                command = python + ["solar_hc.learning.train_pyg", *flags(settings), "--threads", str(args.threads),
+                                    "--out", str(out)]
             log = root / f"{name}.log"
             print(time.strftime("%H:%M:%S"), "start", name, flush=True)
             with log.open("w") as handle:
@@ -95,6 +106,8 @@ def main():
         index = index_for(settings.get("splits"))
         report = ev.score(index, ev.read_predictions(preds), "val", breakdowns=False, n_boot=500)
         summary = json.loads((out / "summary.json").read_text())
+        summary.setdefault("best_epoch", summary.get("selected_epoch"))   # SweepGNN trainer field names
+        summary.setdefault("seconds", summary.get("elapsed_seconds", 0))
         row = {k: report["metrics"][k]["value"] for k in COLUMNS}
         big = ev.score(index, ev.read_predictions(preds), "val", breakdowns=False, n_boot=200, min_nodes=MIN_NODES)
         row["big"] = {k: big["metrics"][k]["value"] for k in SMALL_COLUMNS}
