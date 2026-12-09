@@ -99,7 +99,7 @@ def test_prediction_file_round_trip_and_registry(tmp_path):
     for seed in (0, 1):
         ev.record(report, "toy", seed, path, results_dir=tmp_path / "results")
     text = ev.table(tmp_path / "results", "test")
-    assert "| toy | test | 2 |" in text
+    assert "| toy | release | test | 2 |" in text
     assert json.loads(next((tmp_path / "results").glob("*.json")).read_text())["model"] == "toy"
 
 
@@ -125,3 +125,29 @@ def test_label_bins():
     assert list(index.group_values("label_bin_kw")) == ["0-50", "0-50", "0-50", "0-50", "50-200", "0-50"]
     index.y[0] = 1000.0
     assert index.group_values("label_bin_kw")[0] == "1000+"
+
+
+def test_holdout_results_are_recorded_and_tabled_separately(tmp_path):
+    index = make_index()
+    release = ev.score(index, preds(index, index.y + 1), "test", n_boot=10, breakdowns=False)
+    index.splits_name = "holdout_GSO"
+    holdout = ev.score(index, preds(index, index.y + 3), "test", n_boot=10, breakdowns=False)
+    assert release["splits"] == "release" and holdout["splits"] == "holdout_GSO"
+    a = ev.record(release, "m", 0, "p", results_dir=tmp_path)
+    b = ev.record(holdout, "m", 0, "p", results_dir=tmp_path)
+    assert "holdout_GSO" in b.name and "holdout" not in a.name
+    assert "| 1 [" in ev.table(tmp_path, "test") and "| 3 [" in ev.table(tmp_path, "test", splits="holdout_GSO")
+    # Same split scored for an in-distribution model stays a separate row.
+    other = dict(holdout, trained_on="release")
+    ev.record(other, "m", 0, "p", results_dir=tmp_path)
+    text = ev.table(tmp_path, "test", splits="holdout_GSO")
+    assert "| m | release |" in text and "| m | holdout_GSO |" in text
+
+
+def test_unused_feeders_are_never_scored():
+    index = make_index()
+    index.split[index.feeder == 1] = "unused"  # feeder B
+    p = index.y.copy()
+    p[3:5] += 100
+    report = ev.score(index, preds(index, p), "test", n_boot=10, breakdowns=False)
+    assert report["feeders"] == 1 and report["metrics"]["mae_kw"]["value"] == 0

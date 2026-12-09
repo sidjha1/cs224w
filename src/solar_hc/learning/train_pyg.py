@@ -27,11 +27,11 @@ from .pyg import KINDS, MPNN, USES_EDGE_ATTR, impedance_magnitude, to_pyg
 from .train import choose_device
 
 
-def load_dataset(root, keep_edge_attr=True, edge_weight="none"):
+def load_dataset(root, keep_edge_attr=True, edge_weight="none", split_file=None):
     root = Path(root).resolve()
     config = json.loads((root / "training_config.json").read_text())
     paths = [str((root / p).resolve()) if not Path(p).is_absolute() else p for p in config["graphs"]]
-    groups, schema, _ = load_splits(paths, root / config.get("split_file", "splits.json"))
+    groups, schema, _ = load_splits(paths, Path(split_file).resolve() if split_file else root / config.get("split_file", "splits.json"))
     stats = fit_feature_stats(groups["train"])
     ref = None
     if edge_weight == "admittance":
@@ -107,9 +107,11 @@ def main(argv=None):
     parser.add_argument("--device", default="cpu", help="cpu (default), mps, cuda or auto")
     parser.add_argument("--threads", type=int, default=0, help="CPU threads (0 = torch default)")
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
+    parser.add_argument("--splits", help="Split file, e.g. configs/splits/holdout_GSO.json (default: release splits)")
     parser.add_argument("--out", help="Run directory (default runs/release/<model>_l<L>_h<H>_s<seed>)")
     args = parser.parse_args(argv)
-    out = Path(args.out or f"runs/release/{args.model}_l{args.layers}_h{args.hidden}_s{args.seed}")
+    tag = f"_{Path(args.splits).stem}" if args.splits else ""
+    out = Path(args.out or f"runs/release/{args.model}_l{args.layers}_h{args.hidden}{tag}_s{args.seed}")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty; pass --out for a new run")
     out.mkdir(parents=True, exist_ok=True)
@@ -123,7 +125,7 @@ def main(argv=None):
     started = time.perf_counter()
     if args.edge_weight != "none" and args.model != "gcn":
         raise ValueError("--edge-weight applies to GCN only")
-    data, schema, admittance_ref = load_dataset(args.dataset, USES_EDGE_ATTR[args.model], args.edge_weight)
+    data, schema, admittance_ref = load_dataset(args.dataset, USES_EDGE_ATTR[args.model], args.edge_weight, args.splits)
     print(f"loaded {({k: len(v) for k, v in data.items()})} graphs in {time.perf_counter() - started:.0f}s; device {device}", flush=True)
     generator = torch.Generator().manual_seed(args.seed)
     train_loader = DataLoader(data["train"], batch_size=args.batch_size, shuffle=True, generator=generator)

@@ -83,6 +83,7 @@ class Index:
     split: np.ndarray    # per node: "train" / "val" / "test"
     dataset_id: str
     root: Path
+    splits_name: str = "release"
 
     def select(self, split, min_nodes=0):
         """Boolean node mask for one split (or ``"all"``), optionally only feeders
@@ -104,13 +105,21 @@ class Index:
         return per_sample[self.s]
 
 
-def load_index(root=DEFAULT_DATASET):
-    """Read graph.pt labels for the canonical graph list in training_config.json."""
+def load_index(root=DEFAULT_DATASET, split_file=None):
+    """Read graph.pt labels for the canonical graph list in training_config.json.
+
+    ``split_file`` (e.g. configs/splits/holdout_GSO.json) replaces the release
+    assignment; its "unused" feeders get split "unused" and are never scored.
+    ``dataset_id`` always identifies the data (release splits + labels), and
+    ``splits_name`` identifies the split used.
+    """
     import torch
     root = Path(root).resolve()
     graphs = json.loads((root / "training_config.json").read_text())["graphs"]
-    splits = json.loads((root / "splits.json").read_text())
+    splits = json.loads((Path(split_file) if split_file else root / "splits.json").read_text())
     assignment = {f: k for k in ("train", "val", "test") for f in splits[k]}
+    assignment.update({f: "unused" for f in splits.get("unused", [])})
+    splits_name = Path(split_file).stem if split_file else "release"
     # Release archives carry per-sample metadata in the manifest, not sample.json.
     manifest = {}
     if (root / "dataset_manifest.json").exists():
@@ -125,7 +134,7 @@ def load_index(root=DEFAULT_DATASET):
         info = manifest.get(sid) or json.loads((directory / "sample.json").read_text())
         fid = str(data["feeder_id"])
         if fid not in assignment:
-            raise ValueError(f"Feeder {fid} missing from splits.json")
+            raise ValueError(f"Feeder {fid} missing from the split file ({splits_name})")
         if fid not in feeder_code:
             feeder_code[fid] = len(feeders)
             feeders.append(fid)
@@ -148,7 +157,7 @@ def load_index(root=DEFAULT_DATASET):
     digest.update("\n".join(samples).encode())
     digest.update(np.round(arrays["y"], 4).tobytes())
     return Index(samples, meta, feeders, arrays["s"], arrays["node"], arrays["y"], arrays["depth"],
-                 arrays["feeder"], split, digest.hexdigest()[:12], root)
+                 arrays["feeder"], split, digest.hexdigest()[:12], root, splits_name)
 
 
 # --------------------------------------------------------------------------- predictions
@@ -279,6 +288,7 @@ def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=20
     stats = feeder_stats(y, pred, local, len(present), requests)
     report = {"split": split, "labeled_nodes": int(mask.sum()), "feeders": int(len(present)),
               "graphs": int(len(np.unique(index.s[mask]))), "dataset_id": index.dataset_id,
+              "splits": index.splits_name,
               "min_feeder_nodes": min_nodes,
               "bootstrap": {"unit": "feeder", "replicates": n_boot, "seed": seed},
               "metrics": _summarize(stats, weights, requests),
@@ -346,24 +356,30 @@ def record(report, model, seed, predictions_path, notes="", results_dir=DEFAULT_
     results_dir.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in model)
     subset = f"__min{report['min_feeder_nodes']}" if report.get("min_feeder_nodes") else ""
+    if report.get("splits", "release") != "release":
+        trained = report.get("trained_on", report["splits"])
+        subset = f"__{report['splits']}" + (f"__trainedon_{trained}" if trained != report["splits"] else "") + subset
     path = results_dir / f"{safe}__seed{seed}__{report['split']}{subset}__{stamp}.json"
     path.write_text(json.dumps(entry, indent=1))
     return path
 
 
 def table(results_dir=DEFAULT_RESULTS, split="test", metrics=("mae_kw", "rmse_kw", "mae_log", "within_20pct", "false_approval_50kw"),
-          min_nodes=0):
+          min_nodes=0, splits="release"):
     """Mean +- std over seeds, using the latest scoring of each (model, seed, dataset)."""
     latest = {}
     for path in sorted(Path(results_dir).glob("*.json")):
         entry = json.loads(path.read_text())
-        if entry["split"] == split and entry.get("min_feeder_nodes", 0) == min_nodes:
-            latest[(entry["model"], entry["seed"], entry["dataset_id"])] = entry
+        if (entry["split"] == split and entry.get("min_feeder_nodes", 0) == min_nodes
+                and entry.get("splits", "release") == splits):
+            trained = entry.get("trained_on", entry.get("splits", "release"))
+            latest[(entry["model"], trained, entry["seed"], entry["dataset_id"])] = entry
     rows = {}
-    for (model, _, dataset), entry in latest.items():
-        rows.setdefault((model, dataset), []).append(entry)
-    lines = ["| model | dataset | seeds | " + " | ".join(metrics) + " |", "|" + "---|" * (3 + len(metrics))]
-    for (model, dataset), entries in sorted(rows.items(), key=lambda kv: np.mean([e["metrics"]["mae_kw"]["value"] for e in kv[1]])):
+    for (model, trained, _, dataset), entry in latest.items():
+        rows.setdefault((model, trained, dataset), []).append(entry)
+    lines = [f"scored on: {splits}", "", "| model | trained on | dataset | seeds | " + " | ".join(metrics) + " |",
+             "|" + "---|" * (4 + len(metrics))]
+    for (model, trained, dataset), entries in sorted(rows.items(), key=lambda kv: np.mean([e["metrics"]["mae_kw"]["value"] for e in kv[1]])):
         cells = []
         for m in metrics:
             values = [e["metrics"][m]["value"] for e in entries if m in e["metrics"]]
@@ -375,7 +391,7 @@ def table(results_dir=DEFAULT_RESULTS, split="test", metrics=("mae_kw", "rmse_kw
                 cells.append(f"{values[0]:.3g} [{lo:.3g}, {hi:.3g}]")
             else:
                 cells.append(f"{np.mean(values):.3g} ± {np.std(values, ddof=1):.2g}")
-        lines.append(f"| {model} | {dataset} | {len(entries)} | " + " | ".join(cells) + " |")
+        lines.append(f"| {model} | {trained} | {dataset} | {len(entries)} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
@@ -421,6 +437,7 @@ def _print_report(report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
+    parser.add_argument("--splits", help="Split file, e.g. configs/splits/holdout_GSO.json (default: release)")
     parser.add_argument("--results", default=str(DEFAULT_RESULTS))
     sub = parser.add_subparsers(dest="command", required=True)
     s = sub.add_parser("score", help="Score one predictions file and record it")
@@ -430,6 +447,9 @@ def main(argv=None):
     s.add_argument("--split", default="test", choices=["train", "val", "test"])
     s.add_argument("--notes", default="")
     s.add_argument("--min-nodes", type=int, default=0, help="Only feeders with >= N buses (e.g. 20)")
+    s.add_argument("--trained-on", help="Split the model was trained with (default: same as --splits). "
+                                        "E.g. a release-trained model scored with --splits holdout_GSO_paired "
+                                        "uses --trained-on release.")
     s.add_argument("--no-record", action="store_true", help="Print only (use while tuning on val)")
     c = sub.add_parser("compare", help="Paired feeder bootstrap: is A better than B?")
     c.add_argument("a")
@@ -441,13 +461,16 @@ def main(argv=None):
     t.add_argument("--min-nodes", type=int, default=0)
     args = parser.parse_args(argv)
     if args.command == "table":
-        print(table(args.results, args.split, min_nodes=args.min_nodes))
+        print(table(args.results, args.split, min_nodes=args.min_nodes,
+                    splits=Path(args.splits).stem if args.splits else "release"))
         return
-    index = load_index(args.dataset)
+    index = load_index(args.dataset, args.splits)
     if args.command == "score":
         report = score(index, read_predictions(args.predictions), args.split, min_nodes=args.min_nodes)
+        report["trained_on"] = args.trained_on or index.splits_name.removesuffix("_paired")
         _print_report(report)
-        Path(str(args.predictions) + f".{args.split}{f'.min{args.min_nodes}' if args.min_nodes else ''}.report.json").write_text(json.dumps(report, indent=1))
+        tag = (f".{index.splits_name}" if index.splits_name != "release" else "") + (f".min{args.min_nodes}" if args.min_nodes else "")
+        Path(str(args.predictions) + f".{args.split}{tag}.report.json").write_text(json.dumps(report, indent=1))
         if not args.no_record:
             print("recorded:", record(report, args.model, args.seed, args.predictions, args.notes, args.results))
     else:

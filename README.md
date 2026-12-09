@@ -1,5 +1,8 @@
 # CS224W: solar hosting-capacity dataset
 
+> **Collaborators: start with [docs/COLLABORATORS.md](docs/COLLABORATORS.md).** It covers setup,
+> downloading the frozen dataset, training and scoring a baseline, the ground rules, and who does what.
+
 An end-to-end pilot for **independent PV additions** at customer buses on one
 SMART-DS SFO feeder. It downloads source files, selects a load snapshot, extracts
 a rooted graph, calculates hosting-capacity labels with OpenDSS, and exports
@@ -516,7 +519,9 @@ false-approval rates (predicted ≥ request but label < request, over approvals)
 of about 32 kW, so the 5–10 kW requests are almost always feasible; 20 and 50 kW are the informative ones. 95% CIs
 **resample whole feeders**, since the 24 snapshots of a feeder are correlated. Breakdowns cover region,
 environment, scenario, season, hour, node depth, feeder size and label range (`label_bin_kw`: <50, 50–200,
-200–1000, ≥1000 kW). `--min-nodes 20` (on `score`, `compare` and `table`) drops feeders with fewer than 20 buses;
+200–1000, ≥1000 kW). `--splits configs/splits/holdout_<R>.json` (a global option, before `score`/`compare`/`table`; also accepted by
+`train_pyg --splits`, `train --split-file` and `baselines --splits`) runs a **region holdout**; see
+[docs/COLLABORATORS.md](docs/COLLABORATORS.md) §4a. `--min-nodes 20` (on `score`, `compare` and `table`) drops feeders with fewer than 20 buses;
 those results are recorded separately. Note that **buses ≥ 1 MW (under 1% of buses) carry 57–72% of the
 total kW error**, so always report `mae_log` and the label-range breakdown next to MAE
 (see [docs/gcn_baseline.md](docs/gcn_baseline.md)). Commit the small `results/*.json` files;

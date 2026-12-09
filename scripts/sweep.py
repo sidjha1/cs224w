@@ -45,8 +45,14 @@ def main():
     spec = json.loads(Path(args.config).read_text())
     root = REPO / "runs" / "release" / spec["name"]
     root.mkdir(parents=True, exist_ok=True)
-    index = ev.load_index()
-    results, lock = {}, threading.Lock()
+    indexes, results, lock = {}, {}, threading.Lock()
+
+    def index_for(splits):
+        # A run may set "splits" (e.g. configs/splits/holdout_GSO.json); score with the same file.
+        with lock:
+            if splits not in indexes:
+                indexes[splits] = ev.load_index(split_file=str(REPO / splits) if splits else None)
+            return indexes[splits]
 
     def write_summary():
         rows = sorted(results.items(), key=lambda kv: kv[1].get("mae_kw", float("inf")))
@@ -86,6 +92,7 @@ def main():
                     write_summary()
                 print(time.strftime("%H:%M:%S"), "FAILED", name, tail[0][:200], flush=True)
                 return
+        index = index_for(settings.get("splits"))
         report = ev.score(index, ev.read_predictions(preds), "val", breakdowns=False, n_boot=500)
         summary = json.loads((out / "summary.json").read_text())
         row = {k: report["metrics"][k]["value"] for k in COLUMNS}

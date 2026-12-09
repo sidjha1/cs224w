@@ -99,6 +99,15 @@ Confirm the top settings with 3 seeds each on val: admit_l8 (L1 in kW), admit_l8
 `log_l1`, and the 4-layer anchor. Then score the winner's 3 seeds on test **once** and
 record them as the GCN baseline.
 
+## Region holdout (planned, required for every baseline)
+
+After the final configuration is chosen, retrain it with each region held out
+(`--splits configs/splits/holdout_{AUS,GSO,SFO}.json`). Score it on all of the held-out region's feeders,
+and paired against the in-distribution model on that region's release test feeders (`holdout_<R>_paired.json`,
+`--trained-on release`). The in-distribution GCN (`gcn-l4`, untuned, seed 0) on each region's release test
+feeders scores MAE 13.8 kW on GSO (9 feeders). Train-median holdout references (all feeders of R):
+AUS 94.6, GSO 95.6, SFO 86.6 kW.
+
 ## Reproduce
 
 ```sh

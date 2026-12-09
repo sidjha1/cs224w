@@ -106,11 +106,12 @@ def save_checkpoint(path, *, model, optimizer, epoch, config, schema, records, m
     temporary.replace(path)
 
 
-def load_config(path, output_dir=None):
+def load_config(path, output_dir=None, split_file=None):
     path = Path(path).resolve()
     config = read_json(path)
     config["graphs"] = [str((path.parent / value).resolve()) for value in config["graphs"]]
-    config["split_file"] = str((path.parent / config["split_file"]).resolve())
+    # --split-file (relative to the current directory) overrides, e.g. a region holdout.
+    config["split_file"] = str(Path(split_file).resolve() if split_file else (path.parent / config["split_file"]).resolve())
     config["output_dir"] = str(Path(output_dir).resolve() if output_dir else (path.parent / config["output_dir"]).resolve())
     for key in ("epochs", "batch_size", "hidden_dim"):
         if not isinstance(config[key], int) or isinstance(config[key], bool) or config[key] <= 0:
@@ -210,8 +211,9 @@ def main():
     parser = argparse.ArgumentParser(description="Train SweepGNN on curated feeder snapshots")
     parser.add_argument("--config", default="configs/sweepgnn.json")
     parser.add_argument("--output-dir", help="New experiment directory, relative to the current directory")
+    parser.add_argument("--split-file", help="Override the config's splits, e.g. configs/splits/holdout_GSO.json")
     args = parser.parse_args()
-    print(json.dumps(train(load_config(args.config, args.output_dir)), indent=2))
+    print(json.dumps(train(load_config(args.config, args.output_dir, args.split_file)), indent=2))
 
 
 if __name__ == "__main__":

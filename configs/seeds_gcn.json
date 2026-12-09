@@ -1,0 +1,14 @@
+{
+  "name": "seeds_gcn",
+  "base": {"model": "gcn", "layers": 4, "hidden": 64, "epochs": 150, "patience": 20,
+           "dropout": 0.0, "weight_decay": 0.0001, "scheduler": "none", "loss": "l1"},
+  "runs": {
+    "admit_l8_s1":     {"layers": 8, "edge_weight": "admittance", "seed": 1},
+    "admit_l8_s2":     {"layers": 8, "edge_weight": "admittance", "seed": 2},
+    "admit_l8_log_s0": {"layers": 8, "edge_weight": "admittance", "loss": "log_l1", "seed": 0},
+    "admit_l8_log_s1": {"layers": 8, "edge_weight": "admittance", "loss": "log_l1", "seed": 1},
+    "admit_l8_log_s2": {"layers": 8, "edge_weight": "admittance", "loss": "log_l1", "seed": 2},
+    "ref_l4_s2":       {"seed": 2}
+  },
+  "notes": "Seed 0 of admit_l8 and seeds 0-1 of the 4-layer anchor are in runs/release/sweep_gcn (admit_l8, reg_ref_d0_wd1e-4_nosched, ref_seed1)."
+}

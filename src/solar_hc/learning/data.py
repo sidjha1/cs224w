@@ -151,11 +151,19 @@ def load_splits(graph_paths, split_file):
             if feeder in assignment:
                 raise ValueError(f"Repeated feeder assignment: {feeder}")
             assignment[feeder] = split
+    # Feeders listed as "unused" (e.g. the rest of a held-out region) are never loaded.
+    unused = set(splits.get("unused", []))
+    if unused & set(assignment):
+        raise ValueError("Feeders cannot be both assigned and unused")
     groups = {key: [] for key in ("train", "val", "test")}
     reference_schema = None
     records = []
     for path in resolved:
+        if Path(path).parents[2].name in unused:  # samples/<feeder>/<scenario>/<slot>/graph.pt
+            continue
         graph = load_graph(path)
+        if graph.feeder_id in unused:
+            continue
         if graph.feeder_id not in assignment:
             raise ValueError(f"Feeder absent from split manifest: {graph.feeder_id}")
         schema = {key: graph.schema[key] for key in ("node_features", "edge_features")}
