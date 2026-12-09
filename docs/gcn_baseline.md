@@ -83,25 +83,34 @@ tail. Report `mae_log`, the fraction within 20%, and the `label_bin_kw` breakdow
 For the buses most relevant to rooftop PV requests (< 200 kW, 92% of buses), GCN errors are
 about 3–7 kW, a median of 2–7% relative error.
 
-## Test results so far
+## Seed confirmation (`configs/seeds_gcn.json`, validation, 3 seeds each)
 
-Only the first, untuned run has been scored on test (recorded in `results/`):
+| setting | val MAE kW (seeds) | mean ± sd | mae_log mean | within 20% | min/run |
+|---|---|---|---|---|---|
+| **8 layers + admittance + log_l1** | 15.83, 16.04, 16.52 | **16.13 ± 0.35** | **0.070** | 0.91 | 56–61 |
+| 8 layers + admittance, L1 in kW | 17.07, 18.36, 17.63 | 17.69 ± 0.65 | 0.105 | 0.86 | 33–39 |
+| 4 layers anchor, L1 in kW | 18.33, 17.52, 19.97 | 18.61 ± 1.25 | 0.117 | 0.82 | 28–40 |
 
-| model | test MAE kW [95% CI] | mae_log | within 20% | R² |
-|---|---|---|---|---|
-| train-median | 95.1 [56.7, 140] | 0.668 | 0.374 | ≈0 |
-| gcn-l4 (untuned: dropout 0, wd 1e-4, no schedule, 4 layers, seed 0) | 16.2 [10.7, 22.6] | 0.145 | 0.765 | 0.94 |
-| same, feeders ≥ 20 buses | 16.0 [10.9, 23.2] | 0.145 | 0.765 | 0.94 |
+Log-scale loss together with 8 admittance-weighted layers is clearly best: about 1.6 kW better MAE than the next
+setting (more than 2× the seed sd) and about 35% better mae_log. Neither change alone was conclusive in the
+single-seed sweep. The combination is the **final GCN baseline, `gcn-l8-admit-log`**.
 
-## Next step (not yet run)
+## Test results
 
-Confirm the top settings with 3 seeds each on val: admit_l8 (L1 in kW), admit_l8 with
-`log_l1`, and the 4-layer anchor. Then score the winner's 3 seeds on test **once** and
-record them as the GCN baseline.
+| model | seeds | test MAE kW | RMSE kW | mae_log | within 20% | R² | false appr. 20 / 50 kW | missed appr. 50 kW |
+|---|---|---|---|---|---|---|---|---|
+| train-median | 1 | 95.1 [56.7, 140] | 627 | 0.668 | 0.374 | ≈0 | – | – |
+| gcn-l4 (untuned, seed 0) | 1 | 16.2 [10.7, 22.6] | 149 | 0.145 | 0.765 | 0.94 | 10.1% / 3.1% | 13.2% |
+| **gcn-l8-admit-log (final)** | 3 | **13.05 ± 0.70** | 158 ± 6 | **0.068 ± 0.005** | **0.917 ± 0.008** | 0.935 | 3.8% / 2.6% | 4.1% |
 
-## Region holdout (planned, required for every baseline)
+(± is the sd over seeds; brackets are the 95% feeder-bootstrap CI for single runs.) Final-GCN test MAE by
+label range: <50 kW 1.7, 50–200 kW 3.9, 200–1000 kW 28.9, ≥1 MW 1357 kW. By environment: rural 2.4,
+urban 19.4, industrial 26.4. By region: AUS 17.1, GSO 10.8, SFO 11.1. The log loss trades slightly higher
+RMSE (driven by the ≥1 MW tail) for much better relative accuracy and fewer false and missed approvals.
 
-After the final configuration is chosen, retrain it with each region held out
+## Region holdout and data scaling (running: `configs/overnight_gcn.json`)
+
+The final configuration is retrained with each region held out (3 seeds each)
 (`--splits configs/splits/holdout_{AUS,GSO,SFO}.json`). Score it on all of the held-out region's feeders,
 and paired against the in-distribution model on that region's release test feeders (`holdout_<R>_paired.json`,
 `--trained-on release`). The in-distribution GCN (`gcn-l4`, untuned, seed 0) on each region's release test

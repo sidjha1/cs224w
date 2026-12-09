@@ -70,11 +70,13 @@ on val (see `configs/sweep_gcn.json`).
    about 1 kW is a tie unless `evaluate compare` says otherwise (it resamples feeders, paired).
 3. **Same objective by default**: MAE in kW on labeled buses. Other losses (`--loss log_l1`)
    are fine as a tuned option, but say so in `--notes`.
-4. **Report more than kW MAE.** Buses ≥ 1 MW are under 1% of buses but carry 57–72% of the kW error.
+4. **Consider `--loss log_l1`.** It was the biggest single improvement for GCN (val MAE 17.7 → 16.1 kW,
+   mae_log 0.105 → 0.070); SweepGNN uses it too. Tune it like any other option, on val.
+5. **Report more than kW MAE.** Buses ≥ 1 MW are under 1% of buses but carry 57–72% of the kW error.
    Report `mae_log`, `within_20pct` and false/missed approvals at 20 and 50 kW, plus the
    `label_bin_kw` breakdown. Details in [gcn_baseline.md](gcn_baseline.md).
-5. Name models descriptively (`gine-l4`, `gcn-l8-admit`) and record settings in `--notes`.
-6. **Every reported model also gets a region holdout** (section 4a). Use the same final settings,
+6. Name models descriptively (`gine-l4`, `gcn-l8-admit`) and record settings in `--notes`.
+7. **Every reported model also gets a region holdout** (section 4a). Use the same final settings,
    retrained 3 times, once with each region held out (at least 1 seed each, 3 if time allows).
 
 ## 4a. Region holdout (required for every baseline)
@@ -133,7 +135,7 @@ baselines. The best use of it is one strong baseline next to SweepGNN, to see wh
 
 | Person | Owns | Status |
 |---|---|---|
-| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs (3 seeds); ablations (upward only, downward only, no edge features, sum vs mean, hidden 32/64/128); data scaling (25/50/100% of train feeders) | GCN tuned (14-run sweep); 3-seed confirmation running; test scoring next. SweepGNN ablation code done (`--set sweeps=up\|down`, `edge_features=false`, `aggregation=mean`, `hidden_dim`); data-scaling splits done (§4b); runs in `configs/sweep_sweepgnn.json` (main ×3, 6 ablations, 3 holdouts, 3 scaling) not started |
+| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs (3 seeds); ablations (upward only, downward only, no edge features, sum vs mean, hidden 32/64/128); data scaling (25/50/100% of train feeders) | **GCN done**: final `gcn-l8-admit-log` (8 layers, admittance weights, log_l1), test MAE 13.05 ± 0.70 kW, mae_log 0.068 (3 seeds, `docs/gcn_baseline.md`); holdout + scaling running overnight. SweepGNN ablation code done (`--set sweeps=up\|down`, `edge_features=false`, `aggregation=mean`, `hidden_dim`); data-scaling splits done (§4b); all 28 runs in `configs/sweep_sweepgnn.json` running overnight on a cloud VM (`scripts/cloud_setup.sh`) |
 | A | **Non-graph baselines**: MLP on node features; LightGBM on node features plus tree-path features (cumulative r/x to the substation, depth, downstream load). The train-median reference is in `solar_hc/learning/baselines.py` as a template. Also the **speed comparison**: inference time vs OpenDSS `search_seconds` in `dataset_manifest.json`. | not started (`pip install lightgbm`) |
 | B | **GNN baselines**: GraphSAGE, GATv2, GINE with `train_pyg`. Start from the GCN findings: no dropout, weight decay 1e-4, no LR schedule, 4–8 layers. Then a layer sweep (2/4/8/16) for the error-vs-depth plot. | not started |
 | All | **Region holdout of your own models** (section 4a). Plots: error vs depth and feeder size, per-region and per-environment breakdowns; write-up | — |
