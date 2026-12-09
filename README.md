@@ -253,6 +253,10 @@ annual load profiles are the bottleneck. To speed this up:
 - Downloads stop when free disk space drops below 5 GiB (prefetch stops at 15 GiB).
   Finished feeders are compacted to the exact sampled profile rows, and cached
   annual profiles are evicted when space gets low.
+- Per-bus search traces (`trials`) make `labels.json` ~1 MB per graph. Run
+  `python3 scripts/archive_traces.py --watch 600` alongside the producer to move
+  them, losslessly, into `labels_trials.json.gz` for finished feeders (about half
+  the per-graph disk use). Training does not read the traces.
 
 **Do not launch from a sandboxed agent or behind a VPN/socket filter.** A run
 started inside a coding agent's network sandbox failed every download with
