@@ -356,9 +356,10 @@ def record(report, model, seed, predictions_path, notes="", results_dir=DEFAULT_
     results_dir.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in model)
     subset = f"__min{report['min_feeder_nodes']}" if report.get("min_feeder_nodes") else ""
-    if report.get("splits", "release") != "release":
-        trained = report.get("trained_on", report["splits"])
-        subset = f"__{report['splits']}" + (f"__trainedon_{trained}" if trained != report["splits"] else "") + subset
+    scored = report.get("splits", "release")
+    trained = report.get("trained_on", scored)
+    subset = ((f"__{scored}" if scored != "release" else "")
+              + (f"__trainedon_{trained}" if trained != scored else "") + subset)
     path = results_dir / f"{safe}__seed{seed}__{report['split']}{subset}__{stamp}.json"
     path.write_text(json.dumps(entry, indent=1))
     return path

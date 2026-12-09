@@ -422,8 +422,9 @@ Set them from the command line without editing configs (`--set` is repeatable; v
 
 Use `batch_size=32` and `device=cpu`: the release config's batch size of 4 is slow, and on a Mac MPS doesn't help.
 One epoch takes about 40 s on a MacBook Air with other jobs running, using about 1.2 GB of RAM.
-`configs/sweep_sweepgnn.json` (run with `scripts/sweep.py`) has the main runs (3 seeds), all ablations and the
-three region holdouts. In a sweep config, `"trainer": "sweepgnn"` selects this trainer, and other keys become `--set`.
+`configs/sweep_sweepgnn.json` (run with `scripts/sweep.py`) has the main runs (3 seeds), all ablations, the
+three region holdouts and data scaling (10/25/50% of train feeders, `configs/splits/scale_*.json`; see
+[docs/COLLABORATORS.md](docs/COLLABORATORS.md) §4b). In a sweep config, `"trainer": "sweepgnn"` selects this trainer, and other keys become `--set`.
 
 ### Training when ready
 
