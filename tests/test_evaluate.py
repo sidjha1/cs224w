@@ -107,3 +107,21 @@ def test_sample_id_is_machine_independent():
     a = ev.sample_id("/Users/x/data/training_10h/samples/F/base_timeseries/season1_hour9/graph.pt")
     b = ev.sample_id("/home/y/ds/samples/F/base_timeseries/season1_hour9/graph.pt")
     assert a == b == "F/base_timeseries/season1_hour9"
+
+
+def test_min_nodes_excludes_small_feeders():
+    index = make_index()
+    index.meta[2]["node_count"] = 5  # feeder B is tiny
+    p = index.y.copy()
+    p[3:5] += 100  # only B's nodes are wrong
+    full = ev.score(index, preds(index, p), "test", n_boot=20, breakdowns=False)
+    big = ev.score(index, preds(index, p), "test", n_boot=20, breakdowns=False, min_nodes=20)
+    assert full["metrics"]["mae_kw"]["value"] == pytest.approx(40)
+    assert big["metrics"]["mae_kw"]["value"] == 0 and big["feeders"] == 1 and big["min_feeder_nodes"] == 20
+
+
+def test_label_bins():
+    index = make_index()
+    assert list(index.group_values("label_bin_kw")) == ["0-50", "0-50", "0-50", "0-50", "50-200", "0-50"]
+    index.y[0] = 1000.0
+    assert index.group_values("label_bin_kw")[0] == "1000+"

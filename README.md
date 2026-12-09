@@ -448,6 +448,35 @@ with torch.no_grad():
     prediction_kw = model(batch)
 ```
 
+## PyG baselines (GCN, GraphSAGE, GATv2, GINE)
+
+`solar_hc.learning.pyg` converts each feeder tree to a PyG `Data` object with both
+directions of every edge: parent→child carries the downstream component's features,
+child→parent the upstream ones. Features are standardized with train-split statistics.
+`MPNN` wraps the four convolutions with the same encoder, residual + LayerNorm blocks and
+softplus kW head. `--layers L` is the number of message-passing rounds, i.e. *L* hops.
+GATv2 and GINE use the 59 edge features; GCN and GraphSAGE don't.
+
+```sh
+.venv/bin/python -m solar_hc.learning.train_pyg --model gcn --layers 8 --edge-weight admittance --seed 0
+.venv/bin/python -m solar_hc.learning.evaluate score runs/release/gcn_l8_h64_s0/predictions.csv.gz --model gcn-l8-admit --seed 0
+```
+
+Options: `--model gcn|sage|gatv2|gine`, `--layers`, `--hidden`, `--dropout`, `--weight-decay`,
+`--lr`, `--batch-size` (32), `--epochs`, `--patience`, `--seed`, `--threads`, `--device cpu|mps|cuda`,
+`--loss l1|log_l1|huber` (MAE in kW / MAE on log1p(kW) / Huber with δ = 100 kW),
+`--scheduler none|plateau`, and `--edge-weight admittance` (GCN only: `1/(1+|z|/z_ref)`, where z_ref is the
+median train line impedance). Each run writes `run.json`, `history.json`, `best.pt`, `summary.json`
+and `predictions.csv.gz` to `runs/release/<model>_l<L>_h<H>_s<seed>/` (or `--out`).
+On an M-series Mac, CPU is as fast as MPS. A 4-layer GCN takes about 6 s per epoch alone
+(about 15 s with 3 runs in parallel) and about 3 GB of RAM.
+
+**Sweeps:** `scripts/sweep.py <config.json> --workers 3 --threads 3` runs a JSON list of
+configurations in parallel and scores each on **validation** only. It writes a ranked
+`runs/release/<name>/summary.md`, and is resumable: finished runs are skipped. See
+`configs/sweep_gcn.json`. GCN tuning results and the error analysis are in
+[docs/gcn_baseline.md](docs/gcn_baseline.md).
+
 ## Shared evaluation (all baselines)
 
 Every model, whether SweepGNN, PyG, LightGBM or a constant, writes one predictions file and is scored by
@@ -486,7 +515,11 @@ false-approval rates (predicted ≥ request but label < request, over approvals)
 (label ≥ request but predicted < request, over feasible buses) at 5/10/20/50/100 kW. Labels have a median
 of about 32 kW, so the 5–10 kW requests are almost always feasible; 20 and 50 kW are the informative ones. 95% CIs
 **resample whole feeders**, since the 24 snapshots of a feeder are correlated. Breakdowns cover region,
-environment, scenario, season, hour, node depth and feeder size. Commit the small `results/*.json` files;
+environment, scenario, season, hour, node depth, feeder size and label range (`label_bin_kw`: <50, 50–200,
+200–1000, ≥1000 kW). `--min-nodes 20` (on `score`, `compare` and `table`) drops feeders with fewer than 20 buses;
+those results are recorded separately. Note that **buses ≥ 1 MW (under 1% of buses) carry 57–72% of the
+total kW error**, so always report `mae_log` and the label-range breakdown next to MAE
+(see [docs/gcn_baseline.md](docs/gcn_baseline.md)). Commit the small `results/*.json` files;
 `runs/` (predictions, checkpoints) is gitignored.
 
 ## Sources

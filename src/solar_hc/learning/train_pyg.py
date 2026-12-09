@@ -23,17 +23,38 @@ from torch_geometric.loader import DataLoader
 
 from .data import fit_feature_stats, load_splits
 from .evaluate import DEFAULT_DATASET, write_predictions
-from .pyg import KINDS, MPNN, to_pyg
+from .pyg import KINDS, MPNN, USES_EDGE_ATTR, impedance_magnitude, to_pyg
 from .train import choose_device
 
 
-def load_dataset(root):
+def load_dataset(root, keep_edge_attr=True, edge_weight="none"):
     root = Path(root).resolve()
     config = json.loads((root / "training_config.json").read_text())
     paths = [str((root / p).resolve()) if not Path(p).is_absolute() else p for p in config["graphs"]]
     groups, schema, _ = load_splits(paths, root / config.get("split_file", "splits.json"))
     stats = fit_feature_stats(groups["train"])
-    return {split: [to_pyg(g, stats) for g in graphs] for split, graphs in groups.items()}, schema
+    ref = None
+    if edge_weight == "admittance":
+        z = torch.cat([impedance_magnitude(g.down_attr[g.parent_index >= 0], schema["edge_features"])
+                       for g in groups["train"]])
+        ref = float(z[z > 0].median())  # train-only reference impedance
+    data = {}
+    for split, graphs in groups.items():
+        # Convert one graph at a time and drop the source, so peak memory stays ~1x.
+        data[split] = []
+        while graphs:
+            data[split].append(to_pyg(graphs.pop(0), stats, keep_edge_attr, ref))
+    return data, schema, ref
+
+
+def loss_fn(name, pred, target, scale):
+    if name == "l1":
+        return nn.functional.l1_loss(pred, target) / scale
+    if name == "log_l1":
+        return nn.functional.l1_loss(torch.log1p(pred), torch.log1p(target))
+    if name == "huber":  # quadratic below `scale` kW, linear above
+        return nn.functional.huber_loss(pred / scale, target / scale, delta=1.0)
+    raise ValueError(name)
 
 
 @torch.no_grad()
@@ -77,6 +98,12 @@ def main(argv=None):
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--loss", choices=["l1", "log_l1", "huber"], default="l1",
+                        help="l1: MAE in kW (/100); log_l1: MAE on log1p(kW); huber: kW/100 with delta 1")
+    parser.add_argument("--scheduler", choices=["none", "plateau"], default="none",
+                        help="plateau: halve LR after 5 epochs without val improvement")
+    parser.add_argument("--edge-weight", choices=["none", "admittance"], default="none",
+                        help="GCN only: weight edges by 1/(1+|z|/median train |z|)")
     parser.add_argument("--device", default="cpu", help="cpu (default), mps, cuda or auto")
     parser.add_argument("--threads", type=int, default=0, help="CPU threads (0 = torch default)")
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
@@ -94,7 +121,9 @@ def main(argv=None):
     device = choose_device(args.device)
 
     started = time.perf_counter()
-    data, schema = load_dataset(args.dataset)
+    if args.edge_weight != "none" and args.model != "gcn":
+        raise ValueError("--edge-weight applies to GCN only")
+    data, schema, admittance_ref = load_dataset(args.dataset, USES_EDGE_ATTR[args.model], args.edge_weight)
     print(f"loaded {({k: len(v) for k, v in data.items()})} graphs in {time.perf_counter() - started:.0f}s; device {device}", flush=True)
     generator = torch.Generator().manual_seed(args.seed)
     train_loader = DataLoader(data["train"], batch_size=args.batch_size, shuffle=True, generator=generator)
@@ -102,8 +131,11 @@ def main(argv=None):
     model = MPNN(args.model, len(schema["node_features"]), len(schema["edge_features"]),
                  args.hidden, args.layers, args.dropout).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    scheduler = (torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+                 if args.scheduler == "plateau" else None)
     (out / "run.json").write_text(json.dumps({"args": vars(args), "device": str(device),
                                               "parameters": sum(p.numel() for p in model.parameters()),
+                                              "admittance_ref_ohm": admittance_ref,
                                               "graphs": {k: len(v) for k, v in data.items()}}, indent=1))
     history, best, stale = [], float("inf"), 0
     for epoch in range(1, args.epochs + 1):
@@ -114,14 +146,17 @@ def main(argv=None):
             batch = batch.to(device)
             optimizer.zero_grad(set_to_none=True)
             pred, target = model(batch)[batch.label_mask], batch.y[batch.label_mask]
-            loss = nn.functional.l1_loss(pred, target) / model.target_scale_kw
+            loss = loss_fn(args.loss, pred, target, model.target_scale_kw)
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             total += (pred.detach() - target).abs().sum().item()
             count += len(target)
         val = mae(model, eval_loaders["val"], device)
-        row = {"epoch": epoch, "train_mae_kw": total / count, "val_mae_kw": val, "seconds": time.perf_counter() - tick}
+        if scheduler is not None:
+            scheduler.step(val)
+        row = {"epoch": epoch, "train_mae_kw": total / count, "val_mae_kw": val,
+               "lr": optimizer.param_groups[0]["lr"], "seconds": time.perf_counter() - tick}
         history.append(row)
         (out / "history.json").write_text(json.dumps(history, indent=1))
         flag = ""

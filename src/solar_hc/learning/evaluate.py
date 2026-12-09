@@ -48,7 +48,8 @@ DEFAULT_RESULTS = REPO / "results"
 DEFAULT_REQUESTS = (5.0, 10.0, 20.0, 50.0, 100.0)
 DEPTH_BINS = ((0, 5), (6, 10), (11, 20), (21, 40), (41, 10**9))
 SIZE_BINS = ((0, 19), (20, 99), (100, 499), (500, 10**9))
-GROUPS = ("region", "environment", "scenario", "season", "hour", "depth_bin", "feeder_size_bin")
+LABEL_BINS_KW = ((0, 50), (50, 200), (200, 1000), (1000, float("inf")))  # [low, high)
+GROUPS = ("region", "environment", "scenario", "season", "hour", "depth_bin", "feeder_size_bin", "label_bin_kw")
 HEADLINE = ("mae_kw", "rmse_kw", "mae_log", "within_20pct", "r2", "bias_kw")
 
 
@@ -83,11 +84,20 @@ class Index:
     dataset_id: str
     root: Path
 
-    def select(self, split):
-        """Boolean node mask for one split (or all nodes for ``"all"``)."""
-        return np.ones(len(self.y), bool) if split == "all" else self.split == split
+    def select(self, split, min_nodes=0):
+        """Boolean node mask for one split (or ``"all"``), optionally only feeders
+        with at least ``min_nodes`` buses (tiny feeders have extreme HC labels)."""
+        mask = np.ones(len(self.y), bool) if split == "all" else self.split == split
+        if min_nodes:
+            sizes = np.array([m["node_count"] for m in self.meta])[self.s]
+            mask &= sizes >= min_nodes
+        return mask
 
     def group_values(self, group):
+        if group == "label_bin_kw":
+            names = np.array([f"{lo}-{hi}" if hi != float("inf") else f"{lo}+" for lo, hi in LABEL_BINS_KW])
+            edges = [hi for _, hi in LABEL_BINS_KW[:-1]]
+            return names[np.searchsorted(edges, self.y, side="right")]
         if group == "depth_bin":
             return np.array([_bin(int(d), DEPTH_BINS) for d in self.depth])
         per_sample = np.array([str(m[group]) for m in self.meta])
@@ -169,7 +179,7 @@ def read_predictions(path):
             np.array([float(r["y_true"]) for r in rows]) if has_truth else None)
 
 
-def align(index, predictions, split):
+def align(index, predictions, split, min_nodes=0):
     """Prediction per labeled node of ``split``; fails on missing nodes or stale labels."""
     samples, nodes, y_pred, y_true = predictions
     code = {s: i for i, s in enumerate(index.samples)}
@@ -181,7 +191,7 @@ def align(index, predictions, split):
     keys, y_pred = keys[order], y_pred[order]
     if len(keys) > 1 and (np.diff(keys) == 0).any():
         raise ValueError("Duplicate (sample, node) predictions")
-    mask = index.select(split)
+    mask = index.select(split, min_nodes)
     wanted = index.s[mask] * 10**7 + index.node[mask]
     pos = np.searchsorted(keys, wanted).clip(max=len(keys) - 1)
     found = keys[pos] == wanted
@@ -257,8 +267,9 @@ def _summarize(stats, weights, requests):
     return out
 
 
-def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=2000, seed=0, breakdowns=True):
-    pred, mask = align(index, predictions, split)
+def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=2000, seed=0, breakdowns=True,
+          min_nodes=0):
+    pred, mask = align(index, predictions, split, min_nodes)
     y, feeder = index.y[mask], index.feeder[mask]
     present = np.unique(feeder)
     remap = np.full(len(index.feeders), -1)
@@ -268,6 +279,7 @@ def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=20
     stats = feeder_stats(y, pred, local, len(present), requests)
     report = {"split": split, "labeled_nodes": int(mask.sum()), "feeders": int(len(present)),
               "graphs": int(len(np.unique(index.s[mask]))), "dataset_id": index.dataset_id,
+              "min_feeder_nodes": min_nodes,
               "bootstrap": {"unit": "feeder", "replicates": n_boot, "seed": seed},
               "metrics": _summarize(stats, weights, requests),
               "medae_kw": float(np.median(np.abs(pred - y)))}
@@ -286,10 +298,11 @@ def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=20
     return report
 
 
-def compare(index, predictions_a, predictions_b, split="test", requests=DEFAULT_REQUESTS, n_boot=2000, seed=0):
+def compare(index, predictions_a, predictions_b, split="test", requests=DEFAULT_REQUESTS, n_boot=2000, seed=0,
+            min_nodes=0):
     """Paired feeder bootstrap of metric(A) - metric(B) on identical nodes."""
-    pa, mask = align(index, predictions_a, split)
-    pb, _ = align(index, predictions_b, split)
+    pa, mask = align(index, predictions_a, split, min_nodes)
+    pb, _ = align(index, predictions_b, split, min_nodes)
     y, feeder = index.y[mask], index.feeder[mask]
     present = np.unique(feeder)
     remap = np.full(len(index.feeders), -1)
@@ -308,7 +321,8 @@ def compare(index, predictions_a, predictions_b, split="test", requests=DEFAULT_
                   "a_minus_b": float(point_a[k][0] - point_b[k][0]),
                   "ci95": [float(x) for x in np.nanpercentile(diff, [2.5, 97.5])],
                   "p_a_better": float(np.mean(a_better)), "lower_is_better": lower_is_better}
-    return {"split": split, "feeders": int(len(present)), "labeled_nodes": int(mask.sum()), "metrics": out}
+    return {"split": split, "min_feeder_nodes": min_nodes, "feeders": int(len(present)),
+            "labeled_nodes": int(mask.sum()), "metrics": out}
 
 
 # --------------------------------------------------------------------------- results registry
@@ -331,17 +345,19 @@ def record(report, model, seed, predictions_path, notes="", results_dir=DEFAULT_
     results_dir = Path(results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in model)
-    path = results_dir / f"{safe}__seed{seed}__{report['split']}__{stamp}.json"
+    subset = f"__min{report['min_feeder_nodes']}" if report.get("min_feeder_nodes") else ""
+    path = results_dir / f"{safe}__seed{seed}__{report['split']}{subset}__{stamp}.json"
     path.write_text(json.dumps(entry, indent=1))
     return path
 
 
-def table(results_dir=DEFAULT_RESULTS, split="test", metrics=("mae_kw", "rmse_kw", "mae_log", "within_20pct", "false_approval_50kw")):
+def table(results_dir=DEFAULT_RESULTS, split="test", metrics=("mae_kw", "rmse_kw", "mae_log", "within_20pct", "false_approval_50kw"),
+          min_nodes=0):
     """Mean +- std over seeds, using the latest scoring of each (model, seed, dataset)."""
     latest = {}
     for path in sorted(Path(results_dir).glob("*.json")):
         entry = json.loads(path.read_text())
-        if entry["split"] == split:
+        if entry["split"] == split and entry.get("min_feeder_nodes", 0) == min_nodes:
             latest[(entry["model"], entry["seed"], entry["dataset_id"])] = entry
     rows = {}
     for (model, _, dataset), entry in latest.items():
@@ -413,26 +429,29 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--split", default="test", choices=["train", "val", "test"])
     s.add_argument("--notes", default="")
+    s.add_argument("--min-nodes", type=int, default=0, help="Only feeders with >= N buses (e.g. 20)")
     s.add_argument("--no-record", action="store_true", help="Print only (use while tuning on val)")
     c = sub.add_parser("compare", help="Paired feeder bootstrap: is A better than B?")
     c.add_argument("a")
     c.add_argument("b")
     c.add_argument("--split", default="test", choices=["train", "val", "test"])
+    c.add_argument("--min-nodes", type=int, default=0)
     t = sub.add_parser("table", help="Results table, mean +- std over seeds")
     t.add_argument("--split", default="test")
+    t.add_argument("--min-nodes", type=int, default=0)
     args = parser.parse_args(argv)
     if args.command == "table":
-        print(table(args.results, args.split))
+        print(table(args.results, args.split, min_nodes=args.min_nodes))
         return
     index = load_index(args.dataset)
     if args.command == "score":
-        report = score(index, read_predictions(args.predictions), args.split)
+        report = score(index, read_predictions(args.predictions), args.split, min_nodes=args.min_nodes)
         _print_report(report)
-        Path(str(args.predictions) + f".{args.split}.report.json").write_text(json.dumps(report, indent=1))
+        Path(str(args.predictions) + f".{args.split}{f'.min{args.min_nodes}' if args.min_nodes else ''}.report.json").write_text(json.dumps(report, indent=1))
         if not args.no_record:
             print("recorded:", record(report, args.model, args.seed, args.predictions, args.notes, args.results))
     else:
-        result = compare(index, read_predictions(args.a), read_predictions(args.b), args.split)
+        result = compare(index, read_predictions(args.a), read_predictions(args.b), args.split, min_nodes=args.min_nodes)
         print(f"A={args.a}\nB={args.b}\n{result['split']}: {result['feeders']} feeders, paired feeder bootstrap")
         for k, v in result["metrics"].items():
             print(f"  {k:14s} A={v['a']:.4g} B={v['b']:.4g} A-B={v['a_minus_b']:+.4g} "

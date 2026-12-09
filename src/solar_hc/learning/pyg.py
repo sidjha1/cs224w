@@ -25,18 +25,39 @@ KINDS = ("gcn", "sage", "gatv2", "gine")
 USES_EDGE_ATTR = {"gcn": False, "sage": False, "gatv2": True, "gine": True}
 
 
-def to_pyg(graph, stats=None):
+IMPEDANCE_DIAGONAL = ("r_00_ohm", "r_11_ohm", "r_22_ohm", "x_00_ohm", "x_11_ohm", "x_22_ohm")
+
+
+def impedance_magnitude(edge_attr, edge_features):
+    """|z| per component from the mean of the per-phase self resistance/reactance (ohm).
+
+    Transformers and switches carry no line matrices and get |z| = 0.
+    """
+    idx = [edge_features.index(name) for name in IMPEDANCE_DIAGONAL]
+    r, x = edge_attr[:, idx[:3]].abs().mean(1), edge_attr[:, idx[3:]].abs().mean(1)
+    return torch.sqrt(r**2 + x**2)
+
+
+def to_pyg(graph, stats=None, keep_edge_attr=True, admittance_ref_ohm=None):
+    """``admittance_ref_ohm`` adds edge_weight = 1 / (1 + |z| / ref): stronger coupling
+    across low-impedance components (GCN's scalar edge weight)."""
     child = torch.where(graph.parent_index >= 0)[0]
     parent = graph.parent_index[child]
     edge_index = torch.cat([torch.stack([parent, child]), torch.stack([child, parent])], 1)
-    edge_attr = torch.cat([graph.down_attr[child], graph.up_attr[child]])
-    x = graph.x
+    raw_edges = torch.cat([graph.down_attr[child], graph.up_attr[child]])
+    extra = {}
+    if admittance_ref_ohm is not None:
+        z = impedance_magnitude(raw_edges, graph.schema["edge_features"])
+        extra["edge_weight"] = (1 / (1 + z / admittance_ref_ohm)).float()
+    x, edge_attr = graph.x, raw_edges
     if stats is not None:
         x = (x - stats["node_mean"]) / stats["node_std"]
         edge_attr = (edge_attr - stats["edge_mean"]) / stats["edge_std"]
-    return Data(x=x.float(), edge_index=edge_index.long(), edge_attr=edge_attr.float(),
-                y=graph.y.float(), label_mask=graph.label_mask.bool(), depth=graph.depth.long(),
-                sample=sample_id(graph.path), feeder_id=graph.feeder_id, num_nodes=len(graph.x))
+    if keep_edge_attr:
+        extra["edge_attr"] = edge_attr.float()
+    return Data(x=x.float(), edge_index=edge_index.long(), y=graph.y.float(),
+                label_mask=graph.label_mask.bool(), depth=graph.depth.long(),
+                sample=sample_id(graph.path), feeder_id=graph.feeder_id, num_nodes=len(graph.x), **extra)
 
 
 class MPNN(nn.Module):
@@ -71,6 +92,11 @@ class MPNN(nn.Module):
         h = self.encode(data.x)
         e = self.edge_encode(data.edge_attr) if self.edge_encode is not None else None
         for conv, norm in zip(self.convs, self.norms):
-            m = conv(h, data.edge_index) if e is None else conv(h, data.edge_index, e)
+            if e is not None:
+                m = conv(h, data.edge_index, e)
+            elif self.kind == "gcn" and getattr(data, "edge_weight", None) is not None:
+                m = conv(h, data.edge_index, data.edge_weight)
+            else:
+                m = conv(h, data.edge_index)
             h = norm(h + F.dropout(F.silu(m), self.dropout, self.training))
         return self.target_scale_kw * F.softplus(self.readout(h).squeeze(-1))
