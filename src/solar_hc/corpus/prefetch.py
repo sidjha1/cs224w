@@ -27,7 +27,7 @@ def run_prefetch(config_path, region):
     config = settings(config_path)
     root = Path(config["output_dir"])
     lookahead = config.get("prefetch_lookahead", 3)
-    reserve = max(config["minimum_free_bytes"] + 8 * GIB, 15 * GIB)
+    reserve = config["minimum_free_bytes"] + 3 * GIB  # lookahead is only a few hundred MB
     supervisor = os.getppid()
     status_dir = root / "prefetch" / "status"
     status_dir.mkdir(parents=True, exist_ok=True)

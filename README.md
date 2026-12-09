@@ -250,7 +250,7 @@ annual load profiles are the bottleneck. To speed this up:
 - Transatlantic paths can be lossy (some TCP connections trickle at ~10 KB/s while
   fresh ones run at >1 MB/s). Each file has a total time budget; slow transfers
   are abandoned and retried on a new connection (up to 8 attempts).
-- Downloads stop when free disk space drops below 5 GiB (prefetch stops at 15 GiB).
+- Downloads stop when free disk space drops below 5 GiB (prefetch stops at 8 GiB).
   Finished feeders are compacted to the exact sampled profile rows, and cached
   annual profiles are evicted when space gets low.
 - Per-bus search traces (`trials`) make `labels.json` ~1 MB per graph. Run
