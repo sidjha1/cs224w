@@ -5,7 +5,8 @@
 test_predictions.csv.gz : one row per labeled TEST bus: ids, true HC (kW), grouping columns,
                           and the prediction of every model/seed (columns pred_<model>_s<seed>).
 holdout_paired.csv      : MAE / mae_log per region, model, trained-on, seed (paired release-test feeders).
-timing_summary.json     : per-graph timing used for the speed figure.
+timing_summary.json     : per-graph timing used for the speed figure (LightGBM).
+timing_sweepgnn.json    : per-graph timing for SweepGNN (scripts/time_sweepgnn.py).
 """
 import csv
 import gzip
@@ -49,6 +50,7 @@ def main():
                         w.writerow([region, n_feeders, key, trained_on, seed,
                                     f"{err_kw[k].mean():.6g}", f"{err_log[k].mean():.6g}"])
     shutil.copy(REPO / "runs" / "timing" / "summary.json", DATA / "timing_summary.json")
+    shutil.copy(REPO / "runs" / "timing" / "sweepgnn_summary.json", DATA / "timing_sweepgnn.json")
     print("wrote", DATA)
 
 

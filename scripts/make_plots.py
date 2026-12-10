@@ -166,27 +166,39 @@ def main():
     fig.savefig(OUT / "fig4_region_holdout.png", dpi=150)
     plt.close(fig)
 
-    # ---- Figure 5: speed
-    summary = json.loads((REPO / "runs" / "timing" / "summary.json").read_text())
-    by = summary["by_threads"]
-    rows = [("OpenDSS\nlabel search", summary["opendss_s_per_graph"]),
-            ("LightGBM, 1 thread\n(with file loading)", by["1"]["total_with_loading_s"]),
-            ("LightGBM, 4 threads\n(with file loading)", by["4"]["total_with_loading_s"]),
-            ("LightGBM, 4 threads\n(graph in memory)", by["4"]["total_in_memory_s"])]
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    bars = ax.bar([r[0] for r in rows], [r[1] for r in rows], color=["#999999", "#1b9e77", "#1b9e77", "#1b9e77"])
-    ax.set_yscale("log")
-    ax.set_ylim(5e-4, 60)   # headroom so the top label is not clipped
-    ax.set_ylabel("seconds per graph (log scale)")
-    for b, (_, v) in zip(bars, rows):
-        ax.text(b.get_x() + b.get_width() / 2, v * 1.2, f"{v * 1000:,.1f} ms" if v < 1 else f"{v:.2f} s",
-                ha="center", fontsize=9)
-    ax.set_title(f"Per-graph time, {summary['graphs']} test graphs, ~{summary['mean_labeled_buses_per_graph']:.0f} labeled buses each")
-    fig.tight_layout()
-    fig.savefig(OUT / "fig5_speed.png", dpi=150)
-    plt.close(fig)
+    speed_figure()
     print("wrote figures to", OUT)
 
 
+def speed_figure():
+    """Figure 5. Reads only the committed timing summaries in docs/figures/data/, so it runs without predictions."""
+    data = OUT / "data"
+    lgbm = json.loads((data / "timing_summary.json").read_text())
+    sweep = json.loads((data / "timing_sweepgnn.json").read_text())["models"]
+    by = lgbm["by_threads"]
+    full, down = sweep["sweepgnn"], sweep["sweepgnn-down-only"]
+    rows = [("OpenDSS\nlabel search", lgbm["opendss_s_per_graph"], "#999999"),
+            ("LightGBM\n1 thread", by["1"]["total_with_loading_s"], "#1b9e77"),
+            ("LightGBM\n4 threads", by["4"]["total_with_loading_s"], "#1b9e77"),
+            ("SweepGNN\n1 thread", full["by_threads"]["1"]["total_with_loading_s"], "#e7298a"),
+            ("SweepGNN\ndown-only\n1 thread", down["by_threads"]["1"]["total_with_loading_s"], "#e7298a"),
+            ("SweepGNN\nbatch 32, 4 thr.\n(in memory)", full["batched32_4threads_predict_s_per_graph"], "#e7298a")]
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    bars = ax.bar([r[0] for r in rows], [r[1] for r in rows], color=[r[2] for r in rows])
+    ax.set_yscale("log")
+    ax.set_ylim(5e-4, 60)   # headroom so the top label is not clipped
+    ax.set_ylabel("seconds per graph (log scale)")
+    for b, (_, v, _) in zip(bars, rows):
+        ax.text(b.get_x() + b.get_width() / 2, v * 1.2, f"{v * 1000:,.1f} ms" if v < 1 else f"{v:.2f} s",
+                ha="center", fontsize=9)
+    ax.tick_params(axis="x", labelsize=8)
+    ax.set_title(f"Per-graph time on CPU, {lgbm['graphs']} test graphs, ~{lgbm['mean_labeled_buses_per_graph']:.0f} "
+                 "labeled buses each\n(with file loading unless noted)", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(OUT / "fig5_speed.png", dpi=150)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    speed_figure() if "--speed-only" in sys.argv else main()

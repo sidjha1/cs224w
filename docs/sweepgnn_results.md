@@ -78,6 +78,29 @@ This page explains the protocol and what the numbers say.
    - Paired holdout gaps are +2.3, +3.4 and +3.0 kW.
    - Holdout and scaling runs: `configs/sweepgnn_down_holdout_scale.json`.
 
+7. **SweepGNN is as fast as the LightGBM baseline: about 2,200× faster than the OpenDSS label search.**
+   Same 200 random test graphs (seed 0; about 508 nodes and 86 labeled buses each) and the same protocol as
+   the LightGBM timing in [nongraph_baselines.md](nongraph_baselines.md): Apple M5 laptop CPU, one graph at a
+   time, 10 warm-up graphs. Times are the mean of two runs, which agreed within 3%.
+
+   | model | load (ms) | prepare (ms) | predict (ms) | total with loading (ms) | speedup vs OpenDSS (11.92 s) |
+   |---|---|---|---|---|---|
+   | SweepGNN, 1 thread | 1.5 | 0.3 | 3.5 | 5.4 | ~2,200× |
+   | SweepGNN, 4 threads | 1.6 | 0.4 | 7.2 | 9.2 | ~1,300× |
+   | Down-only, 1 thread | 1.5 | 0.3 | 2.4 | 4.3 | ~2,800× |
+   | LightGBM + tree features, 1 / 4 threads | 1.1 | 0.3 | 2.7 / 0.8 | 4.1 / 2.1 | ~2,900× / ~5,600× |
+
+   - Batching the 200 graphs 32 at a time on 4 threads, with the graphs already in memory, takes 1.1 ms per
+     graph for SweepGNN (~10,800×) and 0.6 ms for down-only (~21,000×).
+   - On a single graph, 4 threads are *slower* than 1. The sweep runs one tree depth at a time (44 steps on average
+     per graph), and each step is too small to split across threads.
+   - Down-only is faster because it has one sweep instead of two (34k vs 54k parameters).
+   - Check: the timed predictions match each run's `predictions.csv.gz` to within 0.05 kW.
+   - The OpenDSS caveats from the LightGBM timing apply here too: its time was measured on the machine that
+     built the corpus, and building a graph from a raw circuit is not counted.
+   - Script: `scripts/time_sweepgnn.py`. Output: `docs/figures/data/timing_sweepgnn.json`. Figure:
+     `docs/figures/fig5_speed.png`, rebuilt with `scripts/make_plots.py --speed-only`.
+
 ## Which SweepGNN to headline
 
 Both SweepGNN variants beat GCN on every headline metric. The choice between them depends on the metric.

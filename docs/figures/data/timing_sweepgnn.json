@@ -1,0 +1,66 @@
+{
+  "graphs": 200,
+  "mean_labeled_buses_per_graph": 85.85,
+  "mean_nodes_per_graph": 508.24,
+  "max_depth_mean": 43.92,
+  "opendss_s_per_graph": 11.919588762873026,
+  "torch_version": "2.14.1",
+  "models": {
+    "sweepgnn": {
+      "checkpoint": "runs/release/sweepgnn_main_final/main_s0/best.pt",
+      "parameters": 54273,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015206851932452992,
+          "prepare_s_per_graph": 0.00034193896455690263,
+          "predict_s_per_graph": 0.003512581054819748,
+          "predict_p95_s": 0.008586226461920886,
+          "total_with_loading_s": 0.00537520521262195,
+          "total_in_memory_s": 0.0038545200193766506,
+          "speedup_vs_opendss_with_loading": 2217.513246728457,
+          "speedup_vs_opendss_in_memory": 3092.36654705471
+        },
+        "4": {
+          "load_s_per_graph": 0.0016231148119550199,
+          "prepare_s_per_graph": 0.0003561066836118698,
+          "predict_s_per_graph": 0.007201258729910478,
+          "predict_p95_s": 0.016401132725877687,
+          "total_with_loading_s": 0.009180480225477367,
+          "total_in_memory_s": 0.007557365413522347,
+          "speedup_vs_opendss_with_loading": 1298.3622283499042,
+          "speedup_vs_opendss_in_memory": 1577.2148243017837
+        }
+      },
+      "max_abs_diff_vs_predictions_kw": 0.037890625000727596,
+      "batched32_4threads_predict_s_per_graph": 0.0010964812495512888
+    },
+    "sweepgnn-down-only": {
+      "checkpoint": "runs/release/sweepgnn_down_final/down_only_s0/best.pt",
+      "parameters": 33985,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015205097786383703,
+          "prepare_s_per_graph": 0.00033725373912602664,
+          "predict_s_per_graph": 0.002415536238113418,
+          "predict_p95_s": 0.005965558683965355,
+          "total_with_loading_s": 0.004273299755877815,
+          "total_in_memory_s": 0.0027527899772394446,
+          "speedup_vs_opendss_with_loading": 2789.317259215887,
+          "speedup_vs_opendss_in_memory": 4330.0029647834735
+        },
+        "4": {
+          "load_s_per_graph": 0.0015604704280849546,
+          "prepare_s_per_graph": 0.0003428849985357374,
+          "predict_s_per_graph": 0.0024633421015460046,
+          "predict_p95_s": 0.00612553599057719,
+          "total_with_loading_s": 0.004366697528166697,
+          "total_in_memory_s": 0.002806227100081742,
+          "speedup_vs_opendss_with_loading": 2729.657524018458,
+          "speedup_vs_opendss_in_memory": 4247.549588030784
+        }
+      },
+      "max_abs_diff_vs_predictions_kw": 0.044140624999272404,
+      "batched32_4threads_predict_s_per_graph": 0.0005772870848886668
+    }
+  }
+}
