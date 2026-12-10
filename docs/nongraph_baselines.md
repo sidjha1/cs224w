@@ -106,3 +106,56 @@ Script: `scripts/lgbm_ablate.py`.
 Note on constant columns: 8 of the 34 columns have zero variance in the exported data (phase_1, phase_2, is_root, is_load,
 is_transformer_terminal, is_regulator_terminal, n_regulators_on_path, in_kva). So the informative group sizes are
 node 9, local 4, path 7, down 6. They carry no information, so the ablation conclusions are unaffected.
+
+## Feeder-level uncertainty (test, 59 feeders, 4,000 feeder-bootstrap resamples, mean of 3 seeds)
+
+Script: `scripts/bootstrap_ci.py`; output: `docs/figures/data/bootstrap_ci.csv`. Seed std in the earlier tables (about 0.5 kW) understates absolute uncertainty; feeder-level CIs are about 8x wider. Paired differences are much tighter. CIs do not include training-set variability (one fixed split).
+
+| model | MAE kW [95% CI] | mae_log [95% CI] |
+|---|---|---|
+| lgbm-tree | 9.03 [5.54, 13.29] | 0.0563 [0.0481, 0.0652] |
+| lgbm-node | 25.25 [17.84, 34.17] | 0.2864 [0.2442, 0.3271] |
+| mlp | 24.71 [17.44, 33.52] | 0.2871 [0.2455, 0.3273] |
+| node + local | 23.60 [16.00, 32.64] | 0.2295 [0.1924, 0.2657] |
+| node + path | 8.90 [6.11, 12.13] | 0.0805 [0.0692, 0.0925] |
+| node + local + down | 23.07 [15.65, 31.63] | 0.2291 [0.1918, 0.2653] |
+| node + local + path | 8.70 [5.33, 12.85] | 0.0565 [0.0481, 0.0655] |
+
+Paired differences A - B (negative = A better):
+
+| A - B | MAE kW | mae_log |
+|---|---|---|
+| tree - node | -16.2 [-22.1, -11.5] | -0.230 [-0.271, -0.188] |
+| tree - mlp | -15.7 [-21.3, -11.0] | -0.231 [-0.271, -0.189] |
+| local - node | -1.7 [-3.6, +0.4] | -0.057 [-0.075, -0.040] |
+| path - local | -14.7 [-20.8, -9.6] | -0.149 [-0.190, -0.109] |
+| local+down - local | -0.5 [-1.3, +0.3] | -0.0004 [-0.0010, +0.0001] |
+| local+path - tree | -0.3 [-1.0, +0.3] | +0.0002 [-0.0002, +0.0006] |
+| local+path - path | -0.2 [-1.7, +2.0] | -0.024 [-0.030, -0.019] |
+
+The incoming edge alone improves mae_log but not kW MAE (interval includes zero). Downstream features show no detectable effect. Dropping them (local+path) is indistinguishable from the full model.
+
+## num_leaves robustness (validation only, mean over 3 seeds)
+
+Script: `scripts/lgbm_leaves_sweep.py`. Val MAE in kW:
+
+| features | 15 | 31 | 63 (default) | 127 |
+|---|---|---|---|---|
+| node | 27.15 | 26.94 | 27.31 | 27.49 |
+| node + local | 25.49 | 25.87 | 27.08 | 26.90 |
+| node + path | 11.10 | 10.84 | 11.07 | 12.21 |
+| node + local + path | 10.30 | 11.00 | 11.57 | 12.48 |
+| all | 11.08 | 11.21 | 11.99 | 12.31 |
+
+The ablation ordering holds at every leaf count (node/local 25-27.5 kW, path-containing sets 10-12.5 kW). Smaller trees are slightly better on val for local, local+path and all (up to 1.6 kW; seed std 0.3-1.3), so the default-settings results may be up to about 1 kW pessimistic for those variants. Defaults were kept for the main tables; a 15-leaf sensitivity run of lgbm-tree is reported separately.
+
+## Sensitivity: lgbm-tree with num_leaves=15 (3 seeds, test)
+
+Chosen from the validation-only sweep above, scored on test once. Defaults remain the main result.
+
+| model | MAE kW | RMSE kW | mae_log | within 20% | false approval @ 50 kW |
+|---|---|---|---|---|---|
+| lgbm-tree (63 leaves) | 9.02 ± 0.57 | 144 ± 1.9 | 0.0563 | 0.933 | 0.0572 |
+| lgbm-tree-leaves15 | 7.93 ± 0.26 | 130 ± 2.3 | 0.0550 | 0.934 | 0.0642 |
+
+Smaller trees lower kW MAE and RMSE by about 1 kW and 14 kW but leave mae_log and within_20pct essentially unchanged and slightly raise the false-approval rate. The tuned baseline still trails SweepGNN on mae_log (0.015) and false approvals (about 0.5%). Gain importances (e.g. in_amps 24%, min_kva_on_path 24%) are not evidence of which features matter; use the ablation for that.
