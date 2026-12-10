@@ -610,6 +610,18 @@ one sample standard deviation across seeds. Models are ordered best first for ea
 - **F1** is the harmonic mean of approval precision and recall, computed for each seed
   before averaging. Higher values are better.
 
+## Reproduce the held-out region figures
+
+```sh
+uv run --no-project --with matplotlib python scripts/plot_heldout_results.py
+```
+
+This writes a sorted MAE chart for each of AUS, GSO, and SFO to `docs/figures/heldout/`
+in PNG and vector PDF formats. Use `--out PATH` to choose another directory.
+Each chart uses the full held-out region for testing and ranks the nine models by
+mean MAE across seeds 0, 1, and 2. Error bars show one sample standard deviation.
+The three charts share a common MAE scale in kW.
+
 ## Sources
 
 - [SMART-DS OEDI dataset](https://data.openei.org/submissions/2981)
