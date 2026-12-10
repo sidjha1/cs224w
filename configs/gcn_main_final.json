@@ -1,0 +1,27 @@
+{
+  "name": "gcn_main_final",
+  "base": {
+    "model": "gcn",
+    "layers": 8,
+    "hidden": 64,
+    "epochs": 300,
+    "patience": 40,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "scheduler": "none",
+    "loss": "log_l1",
+    "edge_weight": "admittance"
+  },
+  "runs": {
+    "main_s0": {
+      "seed": 0
+    },
+    "main_s1": {
+      "seed": 1
+    },
+    "main_s2": {
+      "seed": 2
+    }
+  },
+  "notes": "Final GCN (l8, admittance, log_l1) on release splits at the holdout budget (300 epochs, patience 40), for an equal-budget release-vs-holdout gap. Supersedes seeds_gcn admit_l8_log_s* for headline numbers."
+}

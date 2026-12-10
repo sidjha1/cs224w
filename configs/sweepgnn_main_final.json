@@ -1,0 +1,31 @@
+{
+  "name": "sweepgnn_main_final",
+  "base": {
+    "trainer": "sweepgnn",
+    "batch_size": 32,
+    "device": "cpu",
+    "epochs": 300,
+    "patience": 40,
+    "hidden_dim": 64,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "learning_rate": 0.001,
+    "sweeps": "both",
+    "edge_features": true,
+    "aggregation": "sum",
+    "seed": 0,
+    "loss": "log_l1"
+  },
+  "runs": {
+    "main_s0": {
+      "seed": 0
+    },
+    "main_s1": {
+      "seed": 1
+    },
+    "main_s2": {
+      "seed": 2
+    }
+  },
+  "notes": "Headline SweepGNN (release splits) with the same budget as the final holdout reruns (max 300 epochs, patience 40), so the release-vs-holdout gap compares equal training budgets. Supersedes sweep_sweepgnn main_s* (150 epochs, patience 20) for headline numbers."
+}
