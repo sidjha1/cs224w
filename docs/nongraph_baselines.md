@@ -159,3 +159,16 @@ Chosen from the validation-only sweep above, scored on test once. Defaults remai
 | lgbm-tree-leaves15 | 7.93 ± 0.26 | 130 ± 2.3 | 0.0550 | 0.934 | 0.0642 |
 
 Smaller trees lower the 3-seed mean kW MAE by about 1.1 kW and RMSE by about 14 kW, leave within_20pct unchanged, lower mae_log slightly (0.0563 to 0.0550), and raise the false-approval rate (5.7% to 6.4%). Paired feeder bootstrap, seed 0 only (15 leaves minus 63 leaves): MAE -0.63 kW [-1.31, -0.009], RMSE -17 [-28, -2.5], mae_log -0.0015 [-0.0025, -0.0005]. The MAE interval barely excludes zero and seed 0 shows a smaller gain than the 3-seed mean, so treat the kW improvement as small. The tuned baseline still trails SweepGNN on mae_log (0.015) and false approvals (about 0.5%). Gain importances (e.g. in_amps 24%, min_kva_on_path 24%) are not evidence of which features matter; use the ablation for that.
+
+## Paired comparison with GNN columns (test, 59 feeders, mean of 3 seeds)
+
+Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-results`, which has `pred_sage_l8`, `pred_gatv2_l16` and `pred_gine_l16` columns (architectures and training settings not documented here; SweepGNN and gcn-l8-admit-log columns are not in that file). `lgbm_tree` is the default 63-leaf model. Differences are GNN minus lgbm_tree; negative means the GNN is better.
+
+| model | MAE kW [95% CI] | mae_log [95% CI] | MAE diff | mae_log diff |
+|---|---|---|---|---|
+| lgbm_tree | 9.02 [5.54, 13.29] | 0.0563 [0.0481, 0.0652] | | |
+| sage_l8 | 11.99 [7.46, 17.57] | 0.0784 [0.0683, 0.0887] | +2.97 [+0.41, +6.21] | +0.022 [+0.010, +0.034] |
+| gatv2_l16 | 10.85 [6.03, 16.54] | 0.0276 [0.0251, 0.0303] | +1.83 [-0.55, +4.49] | -0.029 [-0.038, -0.021] |
+| gine_l16 | 8.88 [4.89, 13.93] | 0.0281 [0.0252, 0.0314] | -0.15 [-2.36, +2.40] | -0.028 [-0.037, -0.020] |
+
+On kW MAE, lgbm_tree is indistinguishable from gatv2_l16 and gine_l16; sage_l8 is slightly worse. On mae_log the two best GNNs are about 2x better. One fixed split; no correction for multiple comparisons.
