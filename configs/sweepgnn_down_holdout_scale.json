@@ -1,0 +1,130 @@
+{
+  "name": "sweepgnn_down_holdout_scale",
+  "base": {
+    "trainer": "sweepgnn",
+    "batch_size": 32,
+    "device": "cpu",
+    "epochs": 150,
+    "patience": 40,
+    "hidden_dim": 64,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "learning_rate": 0.001,
+    "sweeps": "down",
+    "edge_features": true,
+    "aggregation": "sum",
+    "seed": 0,
+    "loss": "log_l1"
+  },
+  "runs": {
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s1": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 1,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s2": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 2,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s1": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 1,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s2": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 2,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s1": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s2": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 80
+    }
+  },
+  "notes": "Down-sweep-only SweepGNN (best on val and test) through the same holdout (300 ep, patience 40) and scaling (patience 80, max epochs 1500/600/300) protocol as sweep_sweepgnn_final, in case it becomes the headline model."
+}
