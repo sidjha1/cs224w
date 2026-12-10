@@ -1,0 +1,58 @@
+{
+  "name": "sweep_sweepgnn_holdout_p40",
+  "base": {
+    "trainer": "sweepgnn",
+    "batch_size": 32,
+    "device": "cpu",
+    "epochs": 150,
+    "patience": 40,
+    "hidden_dim": 64,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "learning_rate": 0.001,
+    "sweeps": "both",
+    "edge_features": true,
+    "aggregation": "sum",
+    "seed": 0,
+    "loss": "log_l1"
+  },
+  "runs": {
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0
+    },
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1
+    },
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2
+    },
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0
+    },
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1
+    },
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2
+    }
+  },
+  "notes": "Region holdouts rerun with patience 40: with patience 20, several holdout runs stopped at epoch ~35 on their smaller, noisier val sets. Supersedes the holdout_* runs in sweep_sweepgnn."
+}
