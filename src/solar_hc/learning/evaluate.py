@@ -95,6 +95,7 @@ class Index:
         return mask
 
     def group_values(self, group):
+        """Group name of every labeled bus for a breakdown (label range, depth bin, region, ...)."""
         if group == "label_bin_kw":
             names = np.array([f"{lo}-{hi}" if hi != float("inf") else f"{lo}+" for lo, hi in LABEL_BINS_KW])
             edges = [hi for _, hi in LABEL_BINS_KW[:-1]]
@@ -176,6 +177,7 @@ def write_predictions(path, samples, nodes, y_pred, y_true=None):
 
 
 def read_predictions(path):
+    """Read a ``sample,node,y_pred[,y_true]`` CSV (optionally gzipped) into arrays."""
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -278,6 +280,12 @@ def _summarize(stats, weights, requests):
 
 def score(index, predictions, split="test", requests=DEFAULT_REQUESTS, n_boot=2000, seed=0, breakdowns=True,
           min_nodes=0):
+    """Score predictions on every labeled bus of ``split``; the dict that is saved to ``results/``.
+
+    Metrics are pooled over buses (not averaged per feeder). 95% CIs come from a bootstrap over
+    feeders, because buses of one feeder are strongly correlated. With ``breakdowns`` the same
+    metrics are reported per label range, depth, feeder size, environment and region.
+    """
     pred, mask = align(index, predictions, split, min_nodes)
     y, feeder = index.y[mask], index.feeder[mask]
     present = np.unique(feeder)
@@ -339,6 +347,7 @@ def compare(index, predictions_a, predictions_b, split="test", requests=DEFAULT_
 
 def _git():
     def run(*args):
+        """Output of a git command, or None outside a git checkout."""
         try:
             return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
@@ -436,6 +445,7 @@ def _print_report(report):
 
 
 def main(argv=None):
+    """Command line: ``score`` a predictions file, print the results ``table``, or ``compare`` two models."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))
     parser.add_argument("--splits", help="Split file, e.g. configs/splits/holdout_GSO.json (default: release)")

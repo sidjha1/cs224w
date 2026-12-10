@@ -398,6 +398,32 @@ model = SweepGNN(node_dim=graph.x.shape[1], edge_dim=graph.down_attr.shape[1])
 prediction_kw = model(batch)  # One prediction per bus, in the export's node order.
 ```
 
+### SweepGNN in PyG (`MessagePassing`)
+
+`src/solar_hc/learning/sweep_pyg.py` implements the same model with PyTorch Geometric:
+
+- `SweepConv` is a `MessagePassing` layer. Its message is `psi([h_source, e])`, aggregated with sum or mean.
+- `PyGSweepGNN` calls `SweepConv` once per tree depth, each time on the edges between two adjacent depth levels:
+  - upward: children → parent, from the deepest level to the substation;
+  - downward: parent → child, from the substation to the leaves.
+- It runs on the same PyG `Data`/`Batch` objects as the GCN baseline (`to_pyg(graph, stats=None)`). Edge
+  direction is read from node depth, so PyG batching works unchanged.
+- Parameters are the same as the original model's, so the trained checkpoints load directly. On 200 test
+  graphs it gives identical predictions (max difference 0.0 kW). `tests/test_sweep_pyg.py` checks outputs and
+  gradients for every ablation variant, and the trained checkpoints.
+- The reported results were produced with `model.py`. The PyG version is about 1.6× slower per graph,
+  because it builds the depth schedule on every call.
+
+```python
+from torch_geometric.data import Batch
+from solar_hc.learning.pyg import to_pyg
+from solar_hc.learning.sweep_pyg import PyGSweepGNN
+
+model = PyGSweepGNN.from_checkpoint("runs/release/sweepgnn_main_final/main_s0/best.pt")
+batch = Batch.from_data_list([to_pyg(load_graph(p), stats=None) for p in graph_paths])
+prediction_kw = model(batch)
+```
+
 ### Ablations and overrides
 
 `SweepGNN(sweeps=..., edge_features=..., aggregation=...)` supports the ablations in the report plan.

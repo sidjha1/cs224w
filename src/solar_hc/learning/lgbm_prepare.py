@@ -12,6 +12,7 @@ from .lgbm_baseline import build_features
 
 
 def main():
+    """Compute node and tree-path features for every labeled bus and save them as a plain .npz for LightGBM."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--splits")
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET))

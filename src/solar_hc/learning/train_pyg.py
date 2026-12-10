@@ -28,6 +28,11 @@ from .train import choose_device, loss_fn  # noqa: F401 (loss_fn re-exported)
 
 
 def load_dataset(root, keep_edge_attr=True, edge_weight="none", split_file=None):
+    """Load and split the release dataset and convert every graph to PyG ``Data``.
+
+    Features are standardized with train-split statistics. With ``edge_weight="admittance"`` the
+    GCN edge weight is 1 / (1 + |z| / median train |z|). Returns ``(data per split, schema, ref)``.
+    """
     root = Path(root).resolve()
     config = json.loads((root / "training_config.json").read_text())
     paths = [str((root / p).resolve()) if not Path(p).is_absolute() else p for p in config["graphs"]]
@@ -51,6 +56,7 @@ def load_dataset(root, keep_edge_attr=True, edge_weight="none", split_file=None)
 
 @torch.no_grad()
 def mae(model, loader, device):
+    """Pooled MAE in kW over all labeled buses in ``loader`` (used for early stopping on val)."""
     model.eval()
     total, count = 0.0, 0
     for batch in loader:
@@ -63,6 +69,7 @@ def mae(model, loader, device):
 
 @torch.no_grad()
 def predict(model, loader, device):
+    """Predictions for every labeled bus, as (samples, nodes, y_pred, y_true) for ``write_predictions``."""
     model.eval()
     samples, nodes, preds, truth = [], [], [], []
     for batch in loader:
@@ -79,6 +86,7 @@ def predict(model, loader, device):
 
 
 def main(argv=None):
+    """Train one PyG baseline with early stopping on val MAE, then write predictions.csv.gz for the scorer."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", choices=KINDS, required=True)
     parser.add_argument("--layers", type=int, default=4)

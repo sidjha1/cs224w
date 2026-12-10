@@ -11,6 +11,12 @@ from ..common import read_json, sha256
 
 @dataclass
 class FeederGraph:
+    """One validated feeder snapshot, rooted at the substation.
+
+    ``x`` holds node features, ``y`` hosting-capacity labels in kW (valid where ``label_mask``),
+    ``parent_index`` the parent of each node (-1 at the root) and ``depth`` its hop distance to
+    the root. Edge features are stored per child node, once per direction.
+    """
     x: torch.Tensor
     y: torch.Tensor
     label_mask: torch.Tensor
@@ -25,6 +31,12 @@ class FeederGraph:
 
 @dataclass
 class TreeBatch:
+    """Several FeederGraphs batched as one forest, with the per-depth schedule SweepGNN needs.
+
+    ``level_nodes[d]`` lists the nodes at depth d, ``parent_slots[d]`` gives each of them the
+    position of its parent inside ``level_nodes[d-1]``, and ``restore_order`` maps
+    level-concatenated states back to node order. Built by ``collate_trees``.
+    """
     x: torch.Tensor
     y: torch.Tensor
     label_mask: torch.Tensor
@@ -48,6 +60,12 @@ class TreeBatch:
 
 
 def load_graph(path):
+    """Load one exported ``graph.pt`` and check that it is a single consistent rooted tree.
+
+    Checks shapes, finiteness, nonnegative labels, one root, depth = parent depth + 1, and that
+    both directions of every tree edge are present. Splits the edge features by direction:
+    ``down_attr[child]`` (parent -> child) and ``up_attr[child]`` (child -> parent).
+    """
     path = Path(path).resolve()
     data = torch.load(path, map_location="cpu", weights_only=True)
     schema_path = path.with_name("feature_schema.json")
@@ -119,6 +137,7 @@ def fit_feature_stats(graphs):
     """Population moments over training nodes and directed components only."""
     # Accumulate in float64 without concatenating all training graphs in memory.
     def moments(tensors, width):
+        """Mean and std per column over a stream of tensors (float64 sums, constant columns get std 1)."""
         count = 0
         total, squares = torch.zeros(width, dtype=torch.float64), torch.zeros(width, dtype=torch.float64)
         for tensor in tensors:

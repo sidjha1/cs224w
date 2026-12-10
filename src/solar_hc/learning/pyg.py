@@ -89,6 +89,11 @@ class MPNN(nn.Module):
         self.readout = nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, 1))
 
     def forward(self, data):
+        """kW prediction per node of a PyG ``Data``/``Batch`` (features already standardized by ``to_pyg``).
+
+        Each of the L layers is conv -> SiLU -> dropout, added to the input (residual), then LayerNorm.
+        After L layers a node has seen its L-hop neighbourhood only.
+        """
         h = self.encode(data.x)
         e = self.edge_encode(data.edge_attr) if self.edge_encode is not None else None
         for conv, norm in zip(self.convs, self.norms):

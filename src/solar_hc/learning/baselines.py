@@ -34,6 +34,7 @@ BASELINES = {"median": median, "depth-median": depth_median}
 
 
 def main(argv=None):
+    """Fit a non-learned reference (e.g. the train median) and write its predictions file."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("baseline", choices=sorted(BASELINES))
     parser.add_argument("--out", required=True)

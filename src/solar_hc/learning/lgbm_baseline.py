@@ -47,6 +47,7 @@ def graph_features(data, nf, ef):
     inc[edge_index[1, down]] = attr[down]
 
     def col(*names):
+        """Columns of the incoming-edge features by name."""
         return inc[:, [ef[k] for k in names]]
 
     r = col("r_00_ohm", "r_11_ohm", "r_22_ohm").max(1)   # max over phases: single-phase lines are zero-padded
@@ -134,6 +135,7 @@ def spearman_table(X, y, names, mask, rows=150_000, seed=0):
 
 
 def main(argv=None):
+    """Fit LightGBM on node (+ tree-path) features with early stopping on val and write predictions."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--features", choices=["tree", "node"], default="tree")
     parser.add_argument("--target", choices=["log", "raw"], default="log",

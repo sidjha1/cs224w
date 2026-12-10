@@ -27,6 +27,7 @@ class RegressionMetrics:
 
     @torch.no_grad()
     def update(self, prediction, target):
+        """Add one batch of labeled-node predictions and targets (kW) to the running sums."""
         error = prediction.detach() - target
         self.count += target.numel()
         self.absolute_error += error.abs().sum().item()
@@ -37,6 +38,11 @@ class RegressionMetrics:
             counts["false_approvals"] += int((approved & (target < request)).sum())
 
     def compute(self):
+        """Pooled MAE/RMSE over every labeled node seen, and false-approval rates per PV request size.
+
+        A false approval is predicted HC >= request while the true HC < request (an unsafe "yes").
+        Returns None if no nodes were added.
+        """
         if not self.count:
             return None
         return {
@@ -51,6 +57,7 @@ class RegressionMetrics:
 
 
 def choose_device(name):
+    """``torch.device`` for "cpu", "cuda", "mps", or "auto" (cuda, then mps, then cpu)."""
     if name == "auto":
         if torch.cuda.is_available():
             name = "cuda"
@@ -80,6 +87,12 @@ def loss_fn(name, pred, target, scale):
 
 
 def train_epoch(model, loader, optimizer, device, requests, gradient_clip_norm, loss="l1"):
+    """One pass over the training loader; returns the training metrics of the epoch.
+
+    Only labeled buses (``label_mask``) enter the loss. Gradients are clipped to
+    ``gradient_clip_norm``, and a non-finite loss or gradient stops the run instead of
+    silently corrupting the weights.
+    """
     model.train()
     metrics = RegressionMetrics(requests)
     for graph in loader:
@@ -103,6 +116,7 @@ def train_epoch(model, loader, optimizer, device, requests, gradient_clip_norm, 
 
 @torch.no_grad()
 def evaluate(model, loader, device, requests):
+    """Metrics of ``model`` on every labeled bus in ``loader`` (eval mode, no gradients)."""
     model.eval()
     metrics = RegressionMetrics(requests)
     for graph in loader:
@@ -114,6 +128,12 @@ def evaluate(model, loader, device, requests):
 
 
 def save_checkpoint(path, *, model, optimizer, epoch, config, schema, records, metrics):
+    """Write weights, optimizer state, config, feature schema and data provenance atomically.
+
+    The file is written to a temporary name and renamed, so an interrupted run never leaves a
+    truncated checkpoint. ``model_config`` + ``model_state`` are enough to rebuild the model
+    (see ``model.load_checkpoint``).
+    """
     temporary = path.with_suffix(".pt.tmp")
     torch.save({
         "model_config": model.config, "model_state": model.state_dict(),
@@ -142,6 +162,12 @@ ABLATION_DEFAULTS = {"sweeps": "both", "edge_features": True, "aggregation": "su
 
 
 def load_config(path, output_dir=None, split_file=None, overrides=None):
+    """Read a training config JSON, apply ``--set`` overrides, resolve paths and validate values.
+
+    Paths in the file are relative to the file. ``split_file`` (e.g. a region holdout) and
+    ``output_dir`` given on the command line are relative to the current directory and win.
+    Missing ablation keys default to the full model (``ABLATION_DEFAULTS``).
+    """
     path = Path(path).resolve()
     config = {**ABLATION_DEFAULTS, **read_json(path), **(overrides or {})}
     config["graphs"] = [str((path.parent / value).resolve()) for value in config["graphs"]]
@@ -163,7 +189,13 @@ def load_config(path, output_dir=None, split_file=None, overrides=None):
 
 
 def train(config):
-    """Explicit entry point. No dataset generation or simulation occurs here."""
+    """Train SweepGNN with early stopping on val MAE; return the final metrics of the best checkpoint.
+
+    Writes run.json (config, data provenance), history.json, best.pt / last.pt, summary.json and
+    predictions.csv.gz for the shared scorer into ``config["output_dir"]``, which must be empty.
+    Test data is evaluated once, after the checkpoint has been chosen on validation.
+    No dataset generation or simulation happens here.
+    """
     random.seed(config["seed"])
     torch.manual_seed(config["seed"])
     if torch.cuda.is_available():
@@ -246,6 +278,7 @@ def train(config):
 
 
 def main():
+    """Command line: train SweepGNN from a config file, e.g. ``--config <corpus>/training_config.json``."""
     parser = argparse.ArgumentParser(description="Train SweepGNN on curated feeder snapshots")
     parser.add_argument("--config", default="configs/sweepgnn.json")
     parser.add_argument("--output-dir", help="New experiment directory, relative to the current directory")

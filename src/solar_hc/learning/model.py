@@ -9,6 +9,7 @@ from .data import TreeBatch
 
 
 def mlp(input_dim, hidden_dim, output_dim, dropout, activate_output=True):
+    """Two-layer MLP with SiLU: Linear -> SiLU -> Dropout -> Linear [-> SiLU]."""
     layers = [nn.Linear(input_dim, hidden_dim), nn.SiLU(), nn.Dropout(dropout),
               nn.Linear(hidden_dim, output_dim)]
     if activate_output:
@@ -73,11 +74,17 @@ class SweepGNN(nn.Module):
 
     @torch.no_grad()
     def set_feature_stats(self, stats):
+        """Copy train-split feature means/stds (from ``fit_feature_stats``) into the model buffers."""
         for name in ("node_mean", "node_std", "edge_mean", "edge_std"):
             target = getattr(self, name)
             target.copy_(stats[name].to(target))
 
     def forward(self, graph: TreeBatch):
+        """Hosting capacity in kW for every node of a TreeBatch, in the input node order.
+
+        Upward sweep from the deepest level to the root, then downward sweep from the root to the
+        leaves; each level is one batched MLP call over all of its nodes.
+        """
         x = (graph.x - self.node_mean) / self.node_std
         if self.use_edges:
             edge_up = (graph.up_attr - self.edge_mean) / self.edge_std
