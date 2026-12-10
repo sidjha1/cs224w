@@ -1,4 +1,4 @@
-100625 test buses, 59 feeders, models: lgbm_tree, lgbm_node, mlp, sage_l8, gatv2_l16, gine_l16
+100625 test buses, 59 feeders, models: lgbm_tree, lgbm_node, mlp, sage_l8, gatv2_l16, gine_l16, gcn_l8, sweepgnn, sweepgnn_down
 
 per model (mean over seeds, 95% feeder-bootstrap CI)
   lgbm_tree      seeds=3  mae_kw 9.02 [5.54, 13.29]   mae_log 0.0563 [0.0481, 0.0652]
@@ -7,6 +7,9 @@ per model (mean over seeds, 95% feeder-bootstrap CI)
   sage_l8        seeds=3  mae_kw 11.99 [7.46, 17.57]   mae_log 0.0784 [0.0683, 0.0887]
   gatv2_l16      seeds=3  mae_kw 10.85 [6.03, 16.54]   mae_log 0.0276 [0.0251, 0.0303]
   gine_l16       seeds=3  mae_kw 8.88 [4.89, 13.93]   mae_log 0.0281 [0.0252, 0.0314]
+  gcn_l8         seeds=3  mae_kw 12.45 [7.25, 18.89]   mae_log 0.0593 [0.0512, 0.0680]
+  sweepgnn       seeds=3  mae_kw 11.18 [6.00, 17.25]   mae_log 0.0153 [0.0134, 0.0177]
+  sweepgnn_down  seeds=3  mae_kw 7.45 [3.84, 12.02]   mae_log 0.0184 [0.0162, 0.0213]
   (check: lgbm_tree should be about 9.03 kW and 0.0563)
 
 paired differences, GNN - lgbm_tree (negative = GNN better)
@@ -20,3 +23,9 @@ paired differences, GNN - lgbm_tree (negative = GNN better)
   gatv2_l16      mae_log  -0.02875 [-0.03751, -0.02085]  P(GNN better)=1.000
   gine_l16       mae_kw   -0.1493 [-2.359, +2.398]  P(GNN better)=0.577
   gine_l16       mae_log  -0.02822 [-0.03694, -0.02047]  P(GNN better)=1.000
+  gcn_l8         mae_kw   +3.429 [+0.7628, +6.616]  P(GNN better)=0.003
+  gcn_l8         mae_log  +0.003033 [-0.008714, +0.01375]  P(GNN better)=0.290
+  sweepgnn       mae_kw   +2.157 [-0.422, +5.063]  P(GNN better)=0.053
+  sweepgnn       mae_log  -0.04101 [-0.04961, -0.03322]  P(GNN better)=1.000
+  sweepgnn_down  mae_kw   -1.578 [-3.753, +0.7071]  P(GNN better)=0.921
+  sweepgnn_down  mae_log  -0.03787 [-0.04639, -0.0304]  P(GNN better)=1.000

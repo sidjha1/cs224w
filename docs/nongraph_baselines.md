@@ -162,7 +162,7 @@ Smaller trees lower the 3-seed mean kW MAE by about 1.1 kW and RMSE by about 14 
 
 ## Paired comparison with GNN columns (test, 59 feeders, mean of 3 seeds)
 
-Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-results`, which has `pred_sage_l8`, `pred_gatv2_l16` and `pred_gine_l16` columns (architectures and training settings not documented here; SweepGNN and gcn-l8-admit-log columns are not in that file). `lgbm_tree` is the default 63-leaf model. Differences are GNN minus lgbm_tree; negative means the GNN is better.
+Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-results`, which has `pred_sage_l8`, `pred_gatv2_l16` and `pred_gine_l16` columns (architectures and training settings not documented here); the file now also has gcn_l8, sweepgnn and sweepgnn_down columns (down-only, probably the e300 run). `lgbm_tree` is the default 63-leaf model. Differences are GNN minus lgbm_tree; negative means the GNN is better.
 
 | model | MAE kW [95% CI] | mae_log [95% CI] | MAE diff | mae_log diff |
 |---|---|---|---|---|
@@ -185,3 +185,15 @@ Source: Sid's plot-data file (`pred_gatv2_l16`, `pred_gine_l16`). Gap = mae_log(
 | 33+ | 40 | +0.034 [+0.021, +0.049] | +0.036 [+0.023, +0.050] |
 
 Both GNNs are better than lgbm_tree at every depth, and the result is the same on buses with labels under 200 kW. The gap grows from shallow buses to about 17 hops and then levels off. The GNNs' own mae_log is flat across depth (about 0.025 to 0.030), while lgbm_tree's rises from 0.029 to 0.064. Different numbers of feeders contribute to each bin, so the growth may partly reflect feeder composition. Why the path features lose accuracy on deep buses was not tested. These are GNN columns other than SweepGNN. The 15-leaf lgbm_tree was not included.
+
+### Added: GCN and SweepGNN columns (same file, same method)
+
+Differences are model minus lgbm_tree; negative means the model is better. lgbm_tree is the default 63-leaf model.
+
+| model | MAE kW [95% CI] | mae_log [95% CI] | MAE diff | mae_log diff |
+|---|---|---|---|---|
+| gcn_l8 | 12.45 [7.25, 18.89] | 0.0593 [0.0512, 0.0680] | +3.43 [+0.76, +6.62] | +0.003 [-0.009, +0.014] |
+| sweepgnn | 11.18 [6.00, 17.25] | 0.0153 [0.0134, 0.0177] | +2.16 [-0.42, +5.06] | -0.041 [-0.050, -0.033] |
+| sweepgnn_down | 7.45 [3.84, 12.02] | 0.0184 [0.0162, 0.0213] | -1.58 [-3.75, +0.71] | -0.038 [-0.046, -0.030] |
+
+On kW MAE, SweepGNN and its down-only variant are statistically tied with lgbm_tree; the tuned GCN is slightly worse. On mae_log, SweepGNN is about 3.7x lower than lgbm_tree and the interval excludes zero; the GCN ties lgbm_tree. Path features therefore match a plain GCN but not SweepGNN on typical-bus accuracy. These are seed means with one fixed split and no multiple-comparison correction.
