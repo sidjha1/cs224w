@@ -80,7 +80,7 @@ Time covers loading graph.pt, building features, and predicting every labeled bu
 | 4 threads, graph already in memory | 1.1 | ~10,900x |
 
 OpenDSS label search (`search_seconds` in `dataset_manifest.json`) averages 11.92 s per graph on the same graphs
-(about 0.14 s per bus). Caveats: the OpenDSS timings come from the machine that
+(about 0.14 s per bus on the test graphs; across all 7,334 manifest graphs, 20.9 power-flow solves per bus at about 6.1 ms per solve pooled, with per-graph cost ranging from 0.1 to 15.9 ms per solve at p5 to p95). Caveats: the OpenDSS timings come from the machine that
 generated the corpus (hardware not recorded here); graph files were likely in the OS cache; building a graph from a raw
 circuit is not counted. Scripts: `scripts/time_prepare.py`, `scripts/time_predict.py`.
 
