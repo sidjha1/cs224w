@@ -1,0 +1,46 @@
+{
+  "name": "ablation_seeds_sweepgnn",
+  "base": {
+    "trainer": "sweepgnn",
+    "batch_size": 32,
+    "device": "cpu",
+    "epochs": 150,
+    "patience": 20,
+    "hidden_dim": 64,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "learning_rate": 0.001,
+    "sweeps": "both",
+    "edge_features": true,
+    "aggregation": "sum",
+    "seed": 0,
+    "loss": "log_l1"
+  },
+  "runs": {
+    "abl_down_only_s1": {
+      "sweeps": "down",
+      "seed": 1
+    },
+    "abl_down_only_s2": {
+      "sweeps": "down",
+      "seed": 2
+    },
+    "abl_h128_s1": {
+      "hidden_dim": 128,
+      "seed": 1
+    },
+    "abl_h128_s2": {
+      "hidden_dim": 128,
+      "seed": 2
+    },
+    "abl_mean_agg_s1": {
+      "aggregation": "mean",
+      "seed": 1
+    },
+    "abl_mean_agg_s2": {
+      "aggregation": "mean",
+      "seed": 2
+    }
+  },
+  "notes": "Seeds 1-2 for the SweepGNN ablations within ~1.5 kW of main at seed 0 (seed 0 runs are in sweep_sweepgnn). Same settings as sweep_sweepgnn (patience 20, as for main and the other ablations)."
+}
