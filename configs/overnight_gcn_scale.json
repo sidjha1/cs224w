@@ -1,0 +1,33 @@
+{
+  "name": "overnight_gcn_scale",
+  "base": {
+    "model": "gcn",
+    "layers": 8,
+    "hidden": 64,
+    "epochs": 150,
+    "patience": 40,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "scheduler": "none",
+    "loss": "log_l1",
+    "edge_weight": "admittance"
+  },
+  "runs": {
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0,
+      "epochs": 1500
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0,
+      "epochs": 600
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0,
+      "epochs": 300
+    }
+  },
+  "notes": "Max epochs scale with 1/fraction (10%: 1500, 25%: 600, 50%: 300) so every scaling run gets the same gradient-step budget as a full 150-epoch run; patience 40. A fixed 150-epoch cap under-trained small subsets (GCN scale_10 hit the cap at its best epoch 147). Supersedes the scale_* runs in overnight_gcn (GCN, 1 seed)."
+}
