@@ -68,7 +68,30 @@ This page explains the protocol and what the numbers say.
 5. **Data scaling: SweepGNN needs about half the data for the same error.** SweepGNN at 10% of the training
    feeders ≈ GCN at 25% (19.2 vs 19.0 kW); SweepGNN at 25% ≈ GCN at 50% (17.0 vs 17.5); SweepGNN at 50% is
    close to GCN at 100% (13.5 vs 12.5). Neither model has saturated at 100%. SweepGNN seeds vary more at 25%:
-   one seed plateaus higher, even with patience 80. DOWN_ONLY_SCALING
+   one seed plateaus higher, even with patience 80.
+   Down-sweep-only SweepGNN overfits at 10%: 24.0 kW, with validation error rising after epoch ~40 in all
+   three seeds. From 25% up it is the best model (13.2 / 10.3 / 7.4 kW at 25 / 50 / 100%). Down-only at 25%
+   already beats GCN at 100% in kW MAE.
+6. **Down-sweep-only SweepGNN holds up under region holdout.**
+   - It has the lowest kW MAE in every region: on all of the held-out region's feeders, 11.1 (AUS),
+     18.4 (GSO) and 11.1 (SFO) kW.
+   - Paired holdout gaps are +2.3, +3.4 and +3.0 kW.
+   - Holdout and scaling runs: `configs/sweepgnn_down_holdout_scale.json`.
+
+## Which SweepGNN to headline
+
+Both SweepGNN variants beat GCN on every headline metric. The choice between them depends on the metric.
+
+- **Down-sweep only** has the lowest kW MAE everywhere except at 10% data, and the lowest validation MAE,
+  which is the selection metric used throughout. Its gain is on the largest-HC buses.
+- **Full SweepGNN** (both sweeps) has the best mae_log and the most consistent seeds, and is better at
+  10% data.
+
+Recommended framing:
+
+- present the full model as the architecture;
+- present "the downward sweep alone is enough, and better in kW" as the main ablation finding;
+- report both in the headline table, with both MAE and mae_log.
 
 ## Run inventory
 

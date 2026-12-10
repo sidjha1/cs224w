@@ -57,15 +57,15 @@ Train on two regions, test on the third. **All held-out feeders** = every feeder
 | AUS | train median | 94.6 | – | – | – |
 | AUS | GCN | 19.8 ± 1.0 | 26.1 ± 1.8 | 16.4 ± 0.6 | +9.8 |
 | AUS | SweepGNN | 15.7 ± 1.1 | 20.8 ± 1.1 | 15.0 ± 1.3 | +5.8 |
-| AUS | SweepGNN, down sweep only | – | – | – | – |
+| AUS | SweepGNN, down sweep only | 11.1 ± 0.8 | 12.6 ± 1.4 | 10.3 ± 0.5 | +2.3 |
 | GSO | train median | 95.6 | – | – | – |
 | GSO | GCN | 23.6 ± 1.5 | 13.3 ± 0.7 | 11.2 ± 0.3 | +2.1 |
 | GSO | SweepGNN | 18.9 ± 0.7 | 9.3 ± 2.7 | 7.1 ± 1.5 | +2.2 |
-| GSO | SweepGNN, down sweep only | – | – | – | – |
+| GSO | SweepGNN, down sweep only | 18.4 ± 0.7 | 8.4 ± 0.8 | 5.0 ± 1.8 | +3.4 |
 | SFO | train median | 86.6 | – | – | – |
 | SFO | GCN | 16.5 ± 0.7 | 16.5 ± 0.3 | 10.3 ± 0.5 | +6.2 |
 | SFO | SweepGNN | 12.8 ± 0.2 | 12.6 ± 0.4 | 10.0 ± 0.7 | +2.6 |
-| SFO | SweepGNN, down sweep only | – | – | – | – |
+| SFO | SweepGNN, down sweep only | 11.1 ± 0.8 | 9.4 ± 0.7 | 6.4 ± 0.4 | +3.0 |
 
 ## Data scaling
 
@@ -73,8 +73,8 @@ Train on a nested, region-stratified fraction of the release train feeders; val 
 
 | train fraction | train median | GCN | SweepGNN | SweepGNN, down sweep only |
 |---|---|---|---|---|
-| 10% | 95.1 | 27.0 ± 0.6 | 19.2 ± 0.9 | – |
-| 25% | 95.1 | 19.0 ± 0.4 | 17.0 ± 2.4 | – |
-| 50% | 95.1 | 17.5 ± 0.4 | 13.5 ± 0.8 | – |
+| 10% | 95.1 | 27.0 ± 0.6 | 19.2 ± 0.9 | 24.0 ± 0.4 |
+| 25% | 95.1 | 19.0 ± 0.4 | 17.0 ± 2.4 | 13.2 ± 1.1 |
+| 50% | 95.1 | 17.5 ± 0.4 | 13.5 ± 0.8 | 10.3 ± 0.6 |
 | 100% | 95.1 | 12.5 ± 0.2 | 11.2 ± 0.2 | 7.4 ± 0.5 |
 
