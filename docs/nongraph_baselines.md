@@ -109,7 +109,7 @@ node 9, local 4, path 7, down 6. They carry no information, so the ablation conc
 
 ## Feeder-level uncertainty (test, 59 feeders, 4,000 feeder-bootstrap resamples, mean of 3 seeds)
 
-Script: `scripts/bootstrap_ci.py`; output: `docs/figures/data/bootstrap_ci.csv`. Seed std in the earlier tables (about 0.5 kW) understates absolute uncertainty; feeder-level CIs are about 8x wider. Paired differences are much tighter. CIs do not include training-set variability (one fixed split).
+Script: `scripts/bootstrap_ci.py`; output: `docs/figures/data/bootstrap_ci.csv`. Seed std in the earlier tables (0.04 to 0.7 kW) understates absolute uncertainty: feeder-level CI half-widths are roughly 7x (lgbm-tree) to 90x (node + local) larger. Paired differences are much tighter. CIs do not include training-set variability (one fixed split).
 
 | model | MAE kW [95% CI] | mae_log [95% CI] |
 |---|---|---|
