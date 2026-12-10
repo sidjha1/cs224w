@@ -83,3 +83,22 @@ OpenDSS label search (`search_seconds` in `dataset_manifest.json`) averages 11.9
 (about 0.14 s per bus, roughly 20 power-flow solves per bus). Caveats: the OpenDSS timings come from the machine that
 generated the corpus (hardware not recorded here); graph files were likely in the OS cache; building a graph from a raw
 circuit is not counted. Scripts: `scripts/time_prepare.py`, `scripts/time_predict.py`.
+
+## Feature-group ablation (LightGBM, same settings, 3 seeds, test)
+
+Groups: node (15), local = incoming-edge features (5), path = root-to-bus features (8), down = downstream-subtree features (6).
+Script: `scripts/lgbm_ablate.py`.
+
+| features | MAE kW | mae_log | within 20% |
+|---|---|---|---|
+| node | 25.3 ± 0.27 | 0.286 | 0.548 |
+| node + local | 23.6 ± 0.09 | 0.230 | 0.634 |
+| node + local + down | 23.1 ± 0.64 | 0.229 | 0.632 |
+| node + path | 8.9 ± 0.04 | 0.0805 | 0.884 |
+| node + local + path | 8.7 ± 0.49 | 0.0565 | 0.934 |
+| all (`lgbm-tree`) | 9.02 ± 0.57 | 0.0563 | 0.933 |
+
+- The root-to-bus path features account for essentially all of the gain; the incoming edge alone and the downstream subtree add little.
+- Paired feeder bootstrap, seed 0 (59 feeders), full vs node + local: MAE 8.6 vs 23.5 kW, difference -14.9 kW [-21.0, -9.9].
+- node + path, node + local + path, and the full model are tied on kW MAE (seed spread up to 0.57 kW). Path-only is worse on mae_log and within_20pct but has a lower RMSE (82.5 vs 143 kW); we have not investigated why.
+- Caveat: groups overlap (the min-rating-on-path features include the incoming edge's own rating), and group ablations are not attributions.
