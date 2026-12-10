@@ -583,6 +583,33 @@ total kW error**, so always report `mae_log` and the label-range breakdown next 
 (see [docs/gcn_baseline.md](docs/gcn_baseline.md)). Commit the small `results/*.json` files;
 `runs/` (predictions, checkpoints) is gitignored.
 
+## Reproduce the core test figures
+
+From the repository root, generate all five sorted charts using the committed
+`results/*.json` scores and Matplotlib:
+
+```sh
+uv run --no-project --with matplotlib python scripts/plot_core_results.py
+```
+
+With an existing Python environment, install Matplotlib with `python -m pip install matplotlib`
+and run `python scripts/plot_core_results.py`. The script writes PNGs and vector PDFs to
+`docs/figures/core/`. For one figure at a different request size, use, for example,
+`python scripts/plot_core_results.py --chart f1 --request-kw 20 --out figures/`.
+Supported request sizes are 5, 10, 20, 50 (default), and 100 kW.
+
+Each bar averages three seed-level scores on the same 59 test feeders. Whiskers show
+one sample standard deviation across seeds. Models are ordered best first for each metric.
+
+- **MAE and log MAE** measure absolute error in kW and absolute error after applying
+  the natural log of one plus capacity, respectively.
+- **False approvals** are the percentage of approved requests that exceed actual capacity.
+  **False rejections** are the percentage of feasible requests that the model rejects.
+  A request is approved when predicted capacity meets or exceeds its size, and feasible
+  when actual capacity meets or exceeds its size.
+- **F1** is the harmonic mean of approval precision and recall, computed for each seed
+  before averaging. Higher values are better.
+
 ## Sources
 
 - [SMART-DS OEDI dataset](https://data.openei.org/submissions/2981)
