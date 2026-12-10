@@ -1,0 +1,11 @@
+sweepgnn minus model (negative = sweepgnn better); 95% feeder-bootstrap CI
+  vs gine_l16       mae_kw   +2.307 [-0.3627, +5.289]
+  vs gine_l16       mae_log  -0.01279 [-0.01461, -0.01101]
+  vs gatv2_l16      mae_kw   +0.3313 [-1.126, +2.007]
+  vs gatv2_l16      mae_log  -0.01226 [-0.01345, -0.01112]
+  vs sage_l8        mae_kw   -0.809 [-3.039, +1.766]
+  vs sage_l8        mae_log  -0.06313 [-0.07226, -0.05391]
+  vs gcn_l8         mae_kw   -1.271 [-3.572, +1.05]
+  vs gcn_l8         mae_log  -0.04404 [-0.05119, -0.0371]
+  vs sweepgnn_down  mae_kw   +3.735 [+1.003, +6.811]
+  vs sweepgnn_down  mae_log  -0.00314 [-0.004359, -0.001956]

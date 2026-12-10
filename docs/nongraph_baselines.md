@@ -197,3 +197,17 @@ Differences are model minus lgbm_tree; negative means the model is better. lgbm_
 | sweepgnn_down | 7.45 [3.84, 12.02] | 0.0184 [0.0162, 0.0213] | -1.58 [-3.75, +0.71] | -0.038 [-0.046, -0.030] |
 
 On kW MAE, SweepGNN and its down-only variant are statistically tied with lgbm_tree; the tuned GCN is slightly worse. On mae_log, SweepGNN is about 3.7x lower than lgbm_tree and the interval excludes zero; the GCN ties lgbm_tree. Path features therefore match a plain GCN but not SweepGNN on typical-bus accuracy. These are seed means with one fixed split and no multiple-comparison correction.
+
+### SweepGNN against the other models (paired, same method)
+
+Script: `scripts/bootstrap_sweepgnn_vs_gnn.py`. Differences are SweepGNN minus the model; negative means SweepGNN is better. 95% feeder-bootstrap intervals, mean of 3 seeds, test split.
+
+| vs | MAE kW | mae_log |
+|---|---|---|
+| gine_l16 | +2.31 [-0.36, +5.29] | -0.0128 [-0.0146, -0.0110] |
+| gatv2_l16 | +0.33 [-1.13, +2.01] | -0.0123 [-0.0135, -0.0111] |
+| sage_l8 | -0.81 [-3.04, +1.77] | -0.063 [-0.072, -0.054] |
+| gcn_l8 | -1.27 [-3.57, +1.05] | -0.044 [-0.051, -0.037] |
+| sweepgnn_down | +3.74 [+1.00, +6.81] | -0.0031 [-0.0044, -0.0020] |
+
+SweepGNN has lower mae_log than every other model (about 45% lower than gine_l16 and gatv2_l16). On kW MAE it is statistically tied with the four other GNNs; the down-only variant has lower kW MAE (the full model is 3.7 kW worse) but higher mae_log. The comparison does not identify why SweepGNN wins: training loss, budget and tuning of sage_l8, gatv2_l16 and gine_l16 were not checked. One fixed split, seed means, no multiple-comparison correction.
