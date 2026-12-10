@@ -1,0 +1,134 @@
+{
+  "name": "sweep_sweepgnn_final",
+  "base": {
+    "trainer": "sweepgnn",
+    "batch_size": 32,
+    "device": "cpu",
+    "epochs": 150,
+    "patience": 40,
+    "hidden_dim": 64,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "learning_rate": 0.001,
+    "sweeps": "both",
+    "edge_features": true,
+    "aggregation": "sum",
+    "seed": 0,
+    "loss": "log_l1"
+  },
+  "runs": {
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 40
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 40
+    },
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s1": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 1,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s2": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 2,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s1": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 1,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s2": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 2,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s1": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s2": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 80
+    },
+    "main_l1_s0": {
+      "loss": "l1",
+      "patience": 40
+    }
+  },
+  "notes": "Final reruns after checking stopping epochs. Holdouts: 7/9 p40 runs were still improving at the 150-epoch cap, so max epochs 300 (patience 40). Scaling: validation MAE is noisy with less data and two seeds stopped at epoch ~40, so patience 80 for every scaling seed (max epochs still scale with 1/fraction). main_l1_s0: the kW-L1 comparison stopped at epoch 49 with patience 20, so patience 40."
+}
