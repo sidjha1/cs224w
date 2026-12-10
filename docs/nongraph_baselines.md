@@ -172,3 +172,16 @@ Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-result
 | gine_l16 | 8.88 [4.89, 13.93] | 0.0281 [0.0252, 0.0314] | -0.15 [-2.36, +2.40] | -0.028 [-0.037, -0.020] |
 
 On kW MAE, lgbm_tree is indistinguishable from gatv2_l16 and gine_l16; sage_l8 is slightly worse. On mae_log the two best GNNs are about 2x better. One fixed split; no correction for multiple comparisons.
+
+## Error by depth: lgbm_tree vs gatv2_l16 and gine_l16 (mae_log, test, mean of 3 seeds)
+
+Source: Sid's plot-data file (`pred_gatv2_l16`, `pred_gine_l16`). Gap = mae_log(lgbm_tree) minus mae_log(GNN); positive means the GNN is better. 95% feeder-bootstrap intervals, resampled within each depth bin.
+
+| depth (hops) | feeders | gine_l16 gap | gatv2_l16 gap |
+|---|---|---|---|
+| 0-8 | 59 | +0.008 [+0.002, +0.015] | +0.008 [+0.001, +0.015] |
+| 9-16 | 52 | +0.018 [+0.013, +0.024] | +0.018 [+0.012, +0.025] |
+| 17-32 | 49 | +0.033 [+0.023, +0.043] | +0.033 [+0.023, +0.044] |
+| 33+ | 40 | +0.034 [+0.021, +0.049] | +0.036 [+0.023, +0.050] |
+
+Both GNNs are better than lgbm_tree at every depth, and the result is the same on buses with labels under 200 kW. The gap grows from shallow buses to about 17 hops and then levels off. The GNNs' own mae_log is flat across depth (about 0.025 to 0.030), while lgbm_tree's rises from 0.029 to 0.064. Different numbers of feeders contribute to each bin, so the growth may partly reflect feeder composition. Why the path features lose accuracy on deep buses was not tested. These are GNN columns other than SweepGNN. The 15-leaf lgbm_tree was not included.
