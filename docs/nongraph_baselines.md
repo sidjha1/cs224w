@@ -1,0 +1,85 @@
+# Non-graph baselines (LightGBM with tree-path features, node-only LightGBM, MLP)
+
+Test-set results use the frozen release split (dataset `c27159dbfbae`). Hyperparameters were **not tuned**:
+all runs use the defaults below. 3 seeds per model; the table shows mean ± std over seeds.
+
+## Models
+
+| name | inputs | notes |
+|---|---|---|
+| `lgbm-tree` | 15 node features + 19 tree-path features | LightGBM, L1 objective on log1p(kW) |
+| `lgbm-node` | the 15 node features only | same model, no tree information |
+| `mlp` | the 15 node features only | 3 x 256 ReLU, AdamW lr 1e-3, wd 1e-4, no dropout, no schedule, batch 1024, L1 on log1p(kW), early stopping on val (patience 10) |
+
+LightGBM defaults: learning rate 0.05, 63 leaves, min_data_in_leaf 100, bagging 0.8, feature_fraction 0.8,
+early stopping on val (patience 100). The MLP applies sign(x)*log1p(|x|) and then standardizes with train statistics.
+
+### Tree-path features (`graph_features` in `src/solar_hc/learning/lgbm_baseline.py`)
+- **Downward pass (root to leaves):** cumulative resistance and reactance (max over phases) from the substation,
+  cumulative line length, number of transformers and regulators on the path, cumulative transformer XHL %,
+  minimum current rating and minimum kVA rating on the path.
+- **Upward pass (leaves to root):** total load kW/kvar, existing PV kW, number of loads, and subtree size below each node.
+- **Local edge features:** resistance, reactance, length, amps, kVA of the incoming edge; number of children.
+- Nodes are processed level by level using `depth`, so parents are always handled before children.
+- Sanity check: Spearman correlation with the label is negative for cumulative r/x (-0.48/-0.41), as DistFlow predicts.
+
+## Reproduce
+
+    .venv/bin/python -m solar_hc.learning.lgbm_prepare                         # features -> runs/features/prepared_release.npz
+    .venv/bin/python scripts/lgbm_fit.py --features tree --seed 0              # or --features node
+    .venv/bin/python scripts/mlp_fit.py --seed 0
+    .venv/bin/python -m solar_hc.learning.evaluate score runs/release/lgbm_tree_s0/predictions.csv.gz --model lgbm-tree --seed 0
+    # region holdout: prepare with --splits configs/splits/holdout_GSO.json, then pass --splits-name holdout_GSO to the fit scripts
+
+Why two programs: PyTorch and LightGBM each bundle an OpenMP runtime and crash when loaded in one process on macOS
+(`OMP: Error #15`; the `KMP_DUPLICATE_LIB_OK` workaround gave a segfault). `lgbm_prepare` (PyTorch) exports a plain `.npz`,
+and `scripts/lgbm_fit.py` (LightGBM, no torch) reads it.
+
+## Test results (release split, 3 seeds)
+
+| model | MAE kW | mae_log | within 20% | false approval @50 kW |
+|---|---|---|---|---|
+| lgbm-tree | 9.02 ± 0.57 | 0.0563 | 0.933 | 0.0572 |
+| mlp | 24.7 ± 0.69 | 0.287 | 0.550 | 0.0107 |
+| lgbm-node | 25.3 ± 0.27 | 0.286 | 0.548 | 0.0054 |
+| train-median | 95.1 | 0.668 | 0.374 | n/a |
+
+- Tree-path features cut MAE from about 25 kW to 9 kW and mae_log from 0.29 to 0.056. The MLP and node-only LightGBM tie.
+- `lgbm-tree` has the highest false-approval rate at 50 kW. Report false and missed approvals next to MAE.
+- Caveat: `in_amps` and `in_r_ohm` (local edge features) rank high in feature importance, so not all of the gain comes from
+  walking the tree. An ablation with local edge features only has not been run.
+- As in the GCN note, buses >= 1 MW are under 1% of buses but carry most of the kW error.
+
+## Region holdout (3 seeds; paired = same release-test feeders of the held-out region)
+
+| region | normal model MAE (paired) | holdout model MAE (paired) | gap |
+|---|---|---|---|
+| AUS (19 feeders) | 11.6 ± 1.0 | 16.5 ± 3.6 | +4.9 kW |
+| GSO (9 feeders) | 9.47 ± 0.37 | 10.3 ± 0.89 | +0.8 kW |
+| SFO (31 feeders) | 7.17 ± 0.84 | 6.88 ± 0.15 | -0.3 kW |
+
+Seed-0 paired feeder bootstrap (`evaluate compare`): the AUS MAE gap is +5.5 kW [+1.7, +10.0]; GSO and SFO MAE gaps are ties.
+mae_log is significantly worse for the holdout model in all three regions, and within_20pct is significantly lower
+(for example SFO 0.943 to 0.913). The model generalizes with a small, consistent loss on typical buses; kW MAE can hide this.
+
+Main holdout numbers (all feeders of the region, holdout-trained): lgbm-tree 13.4 / 16.2 / 9.04 kW (AUS / GSO / SFO),
+versus 24 to 34 kW for the node-only models.
+
+Caveats: holdout models train on fewer feeders (185 / 231 / 132 vs 274), so part of the gap is data size. Holding out GSO also
+removes all industrial feeders. The GSO paired set has only 9 feeders, so its CI is wide.
+
+## Speed comparison (lgbm-tree vs OpenDSS)
+
+200 random test graphs (seed 0), about 86 labeled buses each, run on an Apple M5 MacBook Air, CPU only.
+Time covers loading graph.pt, building features, and predicting every labeled bus.
+
+| setting | ms per graph | speedup vs OpenDSS |
+|---|---|---|
+| 1 thread, with file loading | 4.1 | ~2,900x |
+| 4 threads, with file loading | 2.1 | ~5,600x |
+| 4 threads, graph already in memory | 1.1 | ~10,900x |
+
+OpenDSS label search (`search_seconds` in `dataset_manifest.json`) averages 11.92 s per graph on the same graphs
+(about 0.14 s per bus, roughly 20 power-flow solves per bus). Caveats: the OpenDSS timings come from the machine that
+generated the corpus (hardware not recorded here); graph files were likely in the OS cache; building a graph from a raw
+circuit is not counted. Scripts: `scripts/time_prepare.py`, `scripts/time_predict.py`.
