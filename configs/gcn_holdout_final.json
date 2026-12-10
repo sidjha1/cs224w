@@ -1,0 +1,54 @@
+{
+  "name": "gcn_holdout_final",
+  "base": {
+    "model": "gcn",
+    "layers": 8,
+    "hidden": 64,
+    "epochs": 300,
+    "patience": 40,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "scheduler": "none",
+    "loss": "log_l1",
+    "edge_weight": "admittance"
+  },
+  "runs": {
+    "holdout_AUS_s0": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 0
+    },
+    "holdout_AUS_s1": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 1
+    },
+    "holdout_AUS_s2": {
+      "splits": "configs/splits/holdout_AUS.json",
+      "seed": 2
+    },
+    "holdout_GSO_s0": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 0
+    },
+    "holdout_GSO_s1": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 1
+    },
+    "holdout_GSO_s2": {
+      "splits": "configs/splits/holdout_GSO.json",
+      "seed": 2
+    },
+    "holdout_SFO_s0": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 0
+    },
+    "holdout_SFO_s1": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 1
+    },
+    "holdout_SFO_s2": {
+      "splits": "configs/splits/holdout_SFO.json",
+      "seed": 2
+    }
+  },
+  "notes": "GCN (final setting) region holdouts with the same protocol as SweepGNN sweep_sweepgnn_final: max 300 epochs, patience 40. Replaces overnight_gcn holdouts (patience 20, 150-epoch cap; 5/9 stopped early)."
+}

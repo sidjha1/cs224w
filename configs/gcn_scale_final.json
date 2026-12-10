@@ -1,0 +1,72 @@
+{
+  "name": "gcn_scale_final",
+  "base": {
+    "model": "gcn",
+    "layers": 8,
+    "hidden": 64,
+    "epochs": 150,
+    "patience": 40,
+    "dropout": 0.0,
+    "weight_decay": 0.0001,
+    "scheduler": "none",
+    "loss": "log_l1",
+    "edge_weight": "admittance"
+  },
+  "runs": {
+    "scale_10_s0": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 0,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s1": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 1,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_10_s2": {
+      "splits": "configs/splits/scale_10.json",
+      "seed": 2,
+      "epochs": 1500,
+      "patience": 80
+    },
+    "scale_25_s0": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 0,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s1": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 1,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_25_s2": {
+      "splits": "configs/splits/scale_25.json",
+      "seed": 2,
+      "epochs": 600,
+      "patience": 80
+    },
+    "scale_50_s0": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 0,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s1": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 1,
+      "epochs": 300,
+      "patience": 80
+    },
+    "scale_50_s2": {
+      "splits": "configs/splits/scale_50.json",
+      "seed": 2,
+      "epochs": 300,
+      "patience": 80
+    }
+  },
+  "notes": "GCN data scaling, 3 seeds, patience 80, max epochs scale with 1/fraction; same protocol as SweepGNN sweep_sweepgnn_final scaling runs. Replaces overnight_gcn_scale (1 seed, patience 40)."
+}
