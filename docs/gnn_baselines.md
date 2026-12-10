@@ -32,3 +32,8 @@ Timed with the other models on the same 200 test graphs; see finding 8 in
 [sweepgnn_results.md](sweepgnn_results.md) (`scripts/time_gnns.py`, `docs/figures/data/timing_gnns.json`).
 One graph at a time, 1 thread, file loading included: GraphSAGE 3.0 ms, GATv2 9.4 ms, GINE 5.4 ms per graph.
 Batches of 32 graphs, 4 threads, graphs in memory: 0.7–0.8, 5.7 and 2.6–2.7 ms per graph.
+
+GCN, SweepGNN and down-only SweepGNN are added to the same figure data by
+`python3 scripts/export_sweepgnn_plot_data.py /path/to/checkout/with/runs` (columns `pred_gcn_l8_s*`,
+`pred_sweepgnn_s*`, `pred_sweepgnn_down_s*`; models `gcn_l8`, `sweepgnn`, `sweepgnn_down` in `holdout_paired.csv`).
+It selects the final 300-epoch runs the same way as `scripts/report_tables.py`.
