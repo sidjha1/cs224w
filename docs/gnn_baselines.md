@@ -25,3 +25,10 @@ Paired scores use identical release-test feeders from the named region. Gap is h
 The release models were selected by validation MAE over 2, 4, 8, and 16 layers with seed 0. The table reports test MAE from the selected checkpoints across seeds 0, 1, and 2. Each regional holdout used the selected depth and seed 0. Runs used CPU or CUDA.
 
 The shared figure data includes nine release prediction columns and the paired regional scores for these models. After regenerating Jaden's base tables, run `python3 scripts/export_gnn_plot_data.py /path/to/training-worktree` to add the GNN columns and rows using the predictions referenced in the score JSONs.
+
+## Inference time
+
+Timed with the other models on the same 200 test graphs; see finding 8 in
+[sweepgnn_results.md](sweepgnn_results.md) (`scripts/time_gnns.py`, `docs/figures/data/timing_gnns.json`).
+One graph at a time, 1 thread, file loading included: GraphSAGE 3.0 ms, GATv2 9.4 ms, GINE 5.4 ms per graph.
+Batches of 32 graphs, 4 threads, graphs in memory: 0.7–0.8, 5.7 and 2.6–2.7 ms per graph.

@@ -1,0 +1,141 @@
+{
+  "graphs": 200,
+  "mean_labeled_buses_per_graph": 85.85,
+  "mean_nodes_per_graph": 508.24,
+  "opendss_s_per_graph": 11.919588762873026,
+  "torch_version": "2.14.1",
+  "models": {
+    "gcn-l8": {
+      "parameters": 43713,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015474133263342082,
+          "prepare_s_per_graph": 0.000153520418680273,
+          "predict_s_per_graph": 0.0016917356388876214,
+          "total_with_loading_s": 0.003392669383902103,
+          "total_in_memory_s": 0.0018452560575678944,
+          "speedup_vs_opendss_with_loading": 3513.3363773759843
+        },
+        "4": {
+          "load_s_per_graph": 0.0016095137171214446,
+          "prepare_s_per_graph": 0.0001866512605920434,
+          "predict_s_per_graph": 0.0027860460634110493,
+          "total_with_loading_s": 0.004582211041124537,
+          "total_in_memory_s": 0.002972697324003093,
+          "speedup_vs_opendss_with_loading": 2601.2745061056366
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.0009728547948179766
+    },
+    "sage-l8": {
+      "parameters": 76481,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.00154838023299817,
+          "prepare_s_per_graph": 0.00011817313148640096,
+          "predict_s_per_graph": 0.0013537135475780815,
+          "total_with_loading_s": 0.0030202669120626526,
+          "total_in_memory_s": 0.0014718866790644825,
+          "speedup_vs_opendss_with_loading": 3946.534895729694
+        },
+        "4": {
+          "load_s_per_graph": 0.001615965382079594,
+          "prepare_s_per_graph": 0.00013846833375282585,
+          "predict_s_per_graph": 0.002373317067977041,
+          "total_with_loading_s": 0.00412775078380946,
+          "total_in_memory_s": 0.0025117854017298667,
+          "speedup_vs_opendss_with_loading": 2887.6716127402815
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.0008077420847257599
+    },
+    "gatv2-l16": {
+      "parameters": 216001,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015979981294367463,
+          "prepare_s_per_graph": 0.00010471457208041101,
+          "predict_s_per_graph": 0.007783096478669904,
+          "total_with_loading_s": 0.009485809180187061,
+          "total_in_memory_s": 0.007887811050750315,
+          "speedup_vs_opendss_with_loading": 1256.5705820616108
+        },
+        "4": {
+          "load_s_per_graph": 0.0017527097830316051,
+          "prepare_s_per_graph": 0.00014037624350748956,
+          "predict_s_per_graph": 0.013037269552005454,
+          "total_with_loading_s": 0.014930355578544548,
+          "total_in_memory_s": 0.013177645795512944,
+          "speedup_vs_opendss_with_loading": 798.3459402669484
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.0057430335396202285
+    },
+    "gine-l16": {
+      "parameters": 214977,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015576758421957492,
+          "prepare_s_per_graph": 9.502229222562164e-05,
+          "predict_s_per_graph": 0.0037456005741842093,
+          "total_with_loading_s": 0.00539829870860558,
+          "total_in_memory_s": 0.0038406228664098307,
+          "speedup_vs_opendss_with_loading": 2208.0269000067883
+        },
+        "4": {
+          "load_s_per_graph": 0.0016394943348132073,
+          "prepare_s_per_graph": 0.0001361835515126586,
+          "predict_s_per_graph": 0.006019224764313549,
+          "total_with_loading_s": 0.007794902650639415,
+          "total_in_memory_s": 0.0061554083158262074,
+          "speedup_vs_opendss_with_loading": 1529.1517158197305
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.002715272289933637
+    },
+    "sweepgnn": {
+      "parameters": 54273,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015240168862510472,
+          "prepare_s_per_graph": 0.0003321901912568137,
+          "predict_s_per_graph": 0.003468891243101098,
+          "total_with_loading_s": 0.005325098320608959,
+          "total_in_memory_s": 0.0038010814343579116,
+          "speedup_vs_opendss_with_loading": 2238.3790956013645
+        },
+        "4": {
+          "load_s_per_graph": 0.0016014310275204479,
+          "prepare_s_per_graph": 0.00034686618484556673,
+          "predict_s_per_graph": 0.007063531923340634,
+          "total_with_loading_s": 0.009011829135706648,
+          "total_in_memory_s": 0.0074103981081862,
+          "speedup_vs_opendss_with_loading": 1322.6603149459702
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.001020766455330886
+    },
+    "sweepgnn-down-only": {
+      "parameters": 33985,
+      "by_threads": {
+        "1": {
+          "load_s_per_graph": 0.0015209680947009473,
+          "prepare_s_per_graph": 0.0003303664264967665,
+          "predict_s_per_graph": 0.002393280658288859,
+          "total_with_loading_s": 0.004244615179486573,
+          "total_in_memory_s": 0.0027236470847856256,
+          "speedup_vs_opendss_with_loading": 2808.1671150021225
+        },
+        "4": {
+          "load_s_per_graph": 0.0015864126745145767,
+          "prepare_s_per_graph": 0.0003412870567990467,
+          "predict_s_per_graph": 0.002446473961463198,
+          "total_with_loading_s": 0.0043741736927768214,
+          "total_in_memory_s": 0.0027877610182622447,
+          "speedup_vs_opendss_with_loading": 2724.9921013781714
+        }
+      },
+      "batched32_4threads_predict_s_per_graph": 0.0005348708352539689
+    }
+  }
+}

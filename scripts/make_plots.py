@@ -171,33 +171,48 @@ def main():
 
 
 def speed_figure():
-    """Figure 5. Reads only the committed timing summaries in docs/figures/data/, so it runs without predictions."""
+    """Figure 5. Reads only the committed timing summaries in docs/figures/data/, so it runs without predictions.
+
+    All rows use the same 200 test graphs. Solid bars: one graph at a time, 1 thread, file loading
+    included. Light bars: batches of 32 graphs, 4 threads, graphs already in memory (GNNs only).
+    """
     data = OUT / "data"
     lgbm = json.loads((data / "timing_summary.json").read_text())
-    sweep = json.loads((data / "timing_sweepgnn.json").read_text())["models"]
-    by = lgbm["by_threads"]
-    full, down = sweep["sweepgnn"], sweep["sweepgnn-down-only"]
-    rows = [("OpenDSS\nlabel search", lgbm["opendss_s_per_graph"], "#999999"),
-            ("LightGBM\n1 thread", by["1"]["total_with_loading_s"], "#1b9e77"),
-            ("LightGBM\n4 threads", by["4"]["total_with_loading_s"], "#1b9e77"),
-            ("SweepGNN\n1 thread", full["by_threads"]["1"]["total_with_loading_s"], "#e7298a"),
-            ("SweepGNN\ndown-only\n1 thread", down["by_threads"]["1"]["total_with_loading_s"], "#e7298a"),
-            ("SweepGNN\nbatch 32, 4 thr.\n(in memory)", full["batched32_4threads_predict_s_per_graph"], "#e7298a")]
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    bars = ax.bar([r[0] for r in rows], [r[1] for r in rows], color=[r[2] for r in rows])
-    ax.set_yscale("log")
-    ax.set_ylim(5e-4, 60)   # headroom so the top label is not clipped
-    ax.set_ylabel("seconds per graph (log scale)")
-    for b, (_, v, _) in zip(bars, rows):
-        ax.text(b.get_x() + b.get_width() / 2, v * 1.2, f"{v * 1000:,.1f} ms" if v < 1 else f"{v:.2f} s",
-                ha="center", fontsize=9)
-    ax.tick_params(axis="x", labelsize=8)
-    ax.set_title(f"Per-graph time on CPU, {lgbm['graphs']} test graphs, ~{lgbm['mean_labeled_buses_per_graph']:.0f} "
-                 "labeled buses each\n(with file loading unless noted)", fontsize=10)
+    gnn = json.loads((data / "timing_gnns.json").read_text())["models"]
+    rows = [("OpenDSS label search", lgbm["opendss_s_per_graph"], None, "#999999"),
+            ("LightGBM + tree features", lgbm["by_threads"]["1"]["total_with_loading_s"], None, "#1b9e77")]
+    names = {"gcn-l8": "GCN (8 layers)", "sage-l8": "GraphSAGE (8 layers)", "gatv2-l16": "GATv2 (16 layers)",
+             "gine-l16": "GINE (16 layers)", "sweepgnn": "SweepGNN", "sweepgnn-down-only": "SweepGNN, down-only"}
+    for key, label in names.items():
+        m = gnn[key]
+        rows.append((label, m["by_threads"]["1"]["total_with_loading_s"], m["batched32_4threads_predict_s_per_graph"],
+                     "#e7298a" if key.startswith("sweepgnn") else "#257de0"))
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    y = np.arange(len(rows))[::-1]
+    h = 0.38
+    for yi, (label, single, batched, color) in zip(y, rows):
+        off = h / 2 if batched is not None else 0
+        ax.barh(yi + off, single, h, color=color)
+        ax.text(single * 1.12, yi + off, f"{single * 1000:,.1f} ms" if single < 1 else f"{single:.1f} s",
+                va="center", fontsize=8)
+        if batched is not None:
+            ax.barh(yi - off, batched, h, color=color, alpha=0.4)
+            ax.text(batched * 1.12, yi - off, f"{batched * 1000:,.1f} ms", va="center", fontsize=8, color="#666666")
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=9)
+    ax.set_xscale("log")
+    ax.set_xlim(3e-4, 80)
+    ax.set_xlabel("seconds per graph (log scale)")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color="#666666", label="one graph, 1 thread, with file loading"),
+                       Patch(color="#666666", alpha=0.4, label="batch of 32 graphs, 4 threads, in memory")],
+              loc="lower right", fontsize=8, frameon=False)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_title(f"Inference time on a laptop CPU, {lgbm['graphs']} test graphs (~{lgbm['mean_labeled_buses_per_graph']:.0f} "
+                 "labeled nodes each)", fontsize=10)
     fig.tight_layout()
     fig.savefig(OUT / "fig5_speed.png", dpi=150)
     plt.close(fig)
-
 
 if __name__ == "__main__":
     import sys

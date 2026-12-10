@@ -101,6 +101,27 @@ This page explains the protocol and what the numbers say.
    - Script: `scripts/time_sweepgnn.py`. Output: `docs/figures/data/timing_sweepgnn.json`. Figure:
      `docs/figures/fig5_speed.png`, rebuilt with `scripts/make_plots.py --speed-only`.
 
+8. **All GNNs run in 3–10 ms per graph: 1,300–4,000× faster than OpenDSS.** All the GNNs in the report were
+   timed in one process on the same 200 test graphs, with the protocol above (`scripts/time_gnns.py`). Two runs
+   agreed within 3% one graph at a time and within 15% batched. The PyG baselines were timed with random weights
+   at the reported architectures (hidden 64), because inference time does not depend on the weight values.
+
+   | model | parameters | one graph, 1 thread, with loading (ms) | speedup | batch of 32, 4 threads, in memory (ms/graph) | speedup |
+   |---|---|---|---|---|---|
+   | GCN, 8 layers | 44k | 3.4 | ~3,500× | 1.0 | ~12,000× |
+   | GraphSAGE, 8 layers | 76k | 3.0 | ~3,900× | 0.7–0.8 | ~15,000× |
+   | GATv2, 16 layers | 216k | 9.4 | ~1,300× | 5.7 | ~2,100× |
+   | GINE, 16 layers | 215k | 5.4 | ~2,200× | 2.6–2.7 | ~4,500× |
+   | SweepGNN | 54k | 5.3 | ~2,200× | 1.0 | ~11,500× |
+   | SweepGNN, down-only | 34k | 4.2 | ~2,800× | 0.5 | ~22,000× |
+   | LightGBM + tree features (from above) | – | 4.1 | ~2,900× | – | – |
+
+   - About 1.5 ms of each single-graph time is loading the file, the same for every model.
+   - GATv2's attention makes it the slowest model.
+   - With batching, SweepGNN is about as fast as GCN despite running one step per tree depth. It is 2.5×
+     faster than GINE and 5.5× faster than GATv2, the two 16-layer models.
+   - Output: `docs/figures/data/timing_gnns.json`. `docs/figures/fig5_speed.png` shows every model.
+
 ## Which SweepGNN to headline
 
 Both SweepGNN variants beat GCN on every headline metric. The choice between them depends on the metric.
