@@ -1,0 +1,23 @@
+{
+  "graphs": 200,
+  "mean_labeled_buses_per_graph": 85.85,
+  "opendss_s_per_graph": 11.919588762873026,
+  "load_s_per_graph": 0.0010515424486948178,
+  "feature_s_per_graph": 0.0002708277211058885,
+  "by_threads": {
+    "1": {
+      "predict_s_per_graph": 0.002734394031576812,
+      "total_with_loading_s": 0.004056764201377518,
+      "total_in_memory_s": 0.0030052217526827006,
+      "speedup_vs_opendss_with_loading": 2938.201031951919,
+      "speedup_vs_opendss_in_memory": 3966.2925879704717
+    },
+    "4": {
+      "predict_s_per_graph": 0.0008187817165162414,
+      "total_with_loading_s": 0.0021411518863169478,
+      "total_in_memory_s": 0.00108960943762213,
+      "speedup_vs_opendss_with_loading": 5566.904823074568,
+      "speedup_vs_opendss_in_memory": 10939.322248240904
+    }
+  }
+}
