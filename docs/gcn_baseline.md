@@ -108,14 +108,15 @@ label range: <50 kW 1.7, 50–200 kW 3.9, 200–1000 kW 28.9, ≥1 MW 1357 kW. B
 urban 19.4, industrial 26.4. By region: AUS 17.1, GSO 10.8, SFO 11.1. The log loss trades slightly higher
 RMSE (driven by the ≥1 MW tail) for much better relative accuracy and fewer false and missed approvals.
 
-## Region holdout and data scaling (running: `configs/overnight_gcn.json`)
+## Final runs at the longer budget, region holdout, data scaling
 
-The final configuration is retrained with each region held out (3 seeds each)
-(`--splits configs/splits/holdout_{AUS,GSO,SFO}.json`). Score it on all of the held-out region's feeders,
-and paired against the in-distribution model on that region's release test feeders (`holdout_<R>_paired.json`,
-`--trained-on release`). The in-distribution GCN (`gcn-l4`, untuned, seed 0) on each region's release test
-feeders scores MAE 13.8 kW on GSO (9 feeders). Train-median holdout references (all feeders of R):
-AUS 94.6, GSO 95.6, SFO 86.6 kW.
+The final configuration was retrained at the budget used for every final model, max 300 epochs and patience
+40 (`configs/gcn_main_final.json`). Test MAE is **12.5 ± 0.2 kW**, mae_log 0.059 ± 0.010, within 20% 0.927
+(3 seeds). That is the headline GCN number; the 150-epoch, patience-20 runs above gave 13.05 ± 0.70. Region holdout
+(`configs/gcn_holdout_final.json`) and data scaling (`configs/gcn_scale_final.json`, patience 80) use the same
+protocol as SweepGNN. Results and the comparison with SweepGNN are in
+[sweepgnn_results.md](sweepgnn_results.md) and [results_tables.md](results_tables.md).
+The first overnight holdout and scaling runs (`overnight_gcn*`, patience 20/40) are superseded.
 
 ## Reproduce
 

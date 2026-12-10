@@ -1,0 +1,100 @@
+# SweepGNN vs GCN: final results, ablations, region holdout, data scaling
+
+Dataset: release `training-corpus-2026-12-09` (392 feeders, 7,334 graphs, 625,160 labeled buses; scorer
+dataset id `c27159dbfbae`), release splits 274 / 59 / 59 feeders. **All exact numbers are in
+[results_tables.md](results_tables.md)**, generated from `results/*.json` by `scripts/report_tables.py`.
+This page explains the protocol and what the numbers say.
+
+## Protocol
+
+- **Models.** SweepGNN (`solar_hc.learning.model.SweepGNN`): exact upward sweep (leaves → substation) and
+  downward sweep (substation → leaves) on the radial feeder tree, hidden 64, edge features, sum aggregation.
+  GCN: the tuned PyG baseline from [gcn_baseline.md](gcn_baseline.md) (8 layers, admittance edge weights,
+  log-L1). Both use a 100·softplus kW head, AdamW lr 1e-3, weight decay 1e-4, batch 32, no dropout, no LR
+  schedule, gradient clip 1, best-validation checkpoint.
+- **Loss.** L1 on log1p(kW) (`log_l1`) for both models. It gives much better relative accuracy on
+  the many small-HC buses for a small cost on the ≥1 MW tail (see the loss comparison under ablations).
+- **Budget.** Headline, holdout runs: max 300 epochs, early stopping patience 40 on validation MAE.
+  Data scaling: patience 80 (validation is noisier with less training data), max epochs 1500/600/300 for
+  10/25/50% (the same number of optimizer steps as 300 epochs at 100%). Ablations: max 150 epochs, patience 20,
+  all variants and their reference under the same budget.
+- **Why these budgets.** The first overnight runs used 150 epochs, patience 20. Checking every validation
+  curve showed 7/9 SweepGNN holdouts still improving at epoch 150, two scaling seeds stopped at epoch ~40 on
+  noise, and 5/9 GCN holdouts stopped early. Everything that feeds a headline, holdout or scaling number was
+  rerun under the budgets above, with the release model at the same budget as the holdout model so the
+  holdout gap compares equal training. Configs: `sweepgnn_main_final`, `sweepgnn_down_final`,
+  `gcn_main_final`, `sweep_sweepgnn_final` (holdout, scaling, kW-L1), `gcn_holdout_final`, `gcn_scale_final`.
+- **Selection and scoring.** All choices were made on validation; test was scored once per final run with
+  `solar_hc.learning.evaluate` (pooled over labeled buses, 95% CIs from a feeder-level bootstrap in each
+  `results/*.json`). "±" in the tables is the sample std over 3 seeds.
+- **Compute.** Apple M-series laptop CPU (3 runs × 3 threads) and one GCP c2d-standard-32 VM (CPU only).
+  A 300-epoch SweepGNN run takes 1–2.5 h on 3 threads.
+
+## Findings
+
+1. **SweepGNN beats the tuned GCN, most clearly in relative accuracy and approval decisions.** Release test:
+   MAE 11.2 ± 0.2 vs 12.5 ± 0.2 kW; mae_log 0.015 vs 0.059 (4× lower); 99.4% vs 92.7% of buses within 20%
+   of the true HC; for a 50 kW request, false approvals 0.5% vs 2.3% and missed approvals 0.7% vs 3.3%.
+   R² is the same (0.93). The MAE gap is small only because of the ≥1 MW tail (next point): below 1 MW,
+   SweepGNN's error is 3–5× lower than GCN's in every HC range.
+2. **The kW error is the ≥1 MW tail.** 646 test buses (0.6%) have true HC ≥ 1 MW. Their MAE is about
+   1,000–1,600 kW for every model, and they make up about 10 of SweepGNN's 11 kW mean error. On those buses
+   GCN (1,332 kW) is *better* than full SweepGNN (1,605 kW). Below 1 MW, SweepGNN's MAE is 0.4 kW (<50 kW),
+   1.0 kW (50–200 kW) and 5 kW (200–1000 kW), against GCN's 1.5, 3.6 and 26 kW. Error is highest near the
+   substation (depth ≤10) and in urban/industrial feeders, where the large-HC buses are. Report both MAE
+   and mae_log: MAE is dominated by a few hundred buses, mae_log measures typical relative error.
+3. **Ablations: the downward sweep carries the model.** All at 150 epochs / patience 20, 3 seeds each.
+   - Up sweep only fails: test MAE 27 kW, mae_log 0.29. One seed diverged (non-finite gradients at epoch 8)
+     and seed 3 replaced it. A bus's HC depends on its path to the substation, which only the downward
+     sweep sees.
+   - Down sweep only has *lower kW MAE* than the full model: test 8.4 vs 10.9 kW here, and 7.4 vs 11.2 kW
+     (validation 11.1 vs 12.8 kW) at the headline budget. Its mae_log is slightly worse (0.018–0.021 vs
+     0.015–0.017). The gain is on the largest-HC buses (≥1 MW: 1,013 vs 1,605 kW; 200–1000 kW: 4.1 vs
+     5.1 kW). Below 200 kW, the full model is as good or better.
+   - Edge features matter: without them, test MAE rises by 3.5 kW and mae_log by 4× (to GCN's level).
+   - Mean vs sum aggregation, and hidden size 32/64/128, are within seed noise on test. Hidden 64 is best
+     on validation; hidden 32 has one bad seed.
+   - Loss: kW-L1 gives a similar kW MAE to log-L1 (10.0 vs 10.3 kW, seed 0) but 1.7× worse mae_log.
+4. **Region holdout: SweepGNN generalizes to an unseen region better than GCN.** Paired comparison on the
+   held-out region's release test feeders:
+   - Training without the region costs SweepGNN +5.8 (AUS), +2.2 (GSO) and +2.6 (SFO) kW. It costs GCN
+     +9.8, +2.1 and +6.2 kW.
+   - Trained without the region, SweepGNN beats GCN trained without it in all three regions (AUS 20.8 vs
+     26.1, GSO 9.3 vs 13.3, SFO 12.6 vs 16.5 kW).
+   - It beats GCN trained *with* the region only on GSO.
+   - On all of the held-out region's feeders: SweepGNN 15.7 / 18.9 / 12.8 kW, GCN 19.8 / 23.6 / 16.5 kW.
+     The train median is 87–96 kW.
+   - GSO's paired set is small (9 feeders), so its per-seed numbers vary.
+5. **Data scaling: SweepGNN needs about half the data for the same error.** SweepGNN at 10% of the training
+   feeders ≈ GCN at 25% (19.2 vs 19.0 kW); SweepGNN at 25% ≈ GCN at 50% (17.0 vs 17.5); SweepGNN at 50% is
+   close to GCN at 100% (13.5 vs 12.5). Neither model has saturated at 100%. SweepGNN seeds vary more at 25%:
+   one seed plateaus higher, even with patience 80. DOWN_ONLY_SCALING
+
+## Run inventory
+
+| What | Config | Runs | Where the results are |
+|---|---|---|---|
+| SweepGNN headline | `configs/sweepgnn_main_final.json` | 3 seeds | `runs/release/sweepgnn_main_final`, `results/sweepgnn__seed*__test__2026121*.json` |
+| SweepGNN down-only (300/40) | `configs/sweepgnn_down_final.json`; holdout + scaling in `configs/sweepgnn_down_holdout_scale.json` | 3; 18 | `results/sweepgnn-down-only-e300__*` |
+| GCN headline | `configs/gcn_main_final.json` | 3 | `results/gcn-l8-admit-log__seed*__test__*` |
+| Ablations (150/20) | `configs/sweep_sweepgnn.json`, `ablation_seeds{,2,3}_sweepgnn.json` | 3 per variant | `results/sweepgnn-{down-only,up-only,no-edges,mean-agg,h32,h128}__*` |
+| kW-L1 loss | `configs/sweep_sweepgnn_final.json` (`main_l1_s0`) | 1 | `results/sweepgnn-l1__*` |
+| Holdout | `configs/sweep_sweepgnn_final.json`, `configs/gcn_holdout_final.json` | 3 regions × 3 seeds each | `results/*__holdout_<R>*` |
+| Scaling | `configs/sweep_sweepgnn_final.json`, `configs/gcn_scale_final.json` | 3 fractions × 3 seeds each | `results/*trainedon_scale_*` |
+
+`results/` also keeps the records of the first (150-epoch, patience-20) release runs. Every record names the
+predictions file it scored, so `scripts/report_tables.py` selects runs by path; `evaluate table` uses the
+latest scoring per model and seed, which is the final run. The ablation reference row uses the 150/20
+SweepGNN main runs on purpose (same budget as the ablations).
+
+## Reproduce
+
+```sh
+.venv/bin/python scripts/sweep.py configs/sweepgnn_main_final.json --workers 3 --threads 3
+.venv/bin/python -m solar_hc.learning.evaluate score runs/release/sweepgnn_main_final/main_s0/predictions.csv.gz \
+    --model sweepgnn --seed 0 --split test
+# holdout: all feeders of R, then paired (holdout model; release model with --trained-on release)
+.venv/bin/python -m solar_hc.learning.evaluate --splits configs/splits/holdout_GSO.json score ... --split test
+.venv/bin/python -m solar_hc.learning.evaluate --splits configs/splits/holdout_GSO_paired.json score ... --split test
+python3 scripts/report_tables.py > docs/results_tables.md
+```

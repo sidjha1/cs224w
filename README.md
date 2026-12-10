@@ -506,7 +506,9 @@ On an M-series Mac, CPU is as fast as MPS. A 4-layer GCN takes about 6 s per epo
 configurations in parallel and scores each on **validation** only. It writes a ranked
 `runs/release/<name>/summary.md`, and is resumable: finished runs are skipped. See
 `configs/sweep_gcn.json`. GCN tuning results and the error analysis are in
-[docs/gcn_baseline.md](docs/gcn_baseline.md).
+[docs/gcn_baseline.md](docs/gcn_baseline.md). Final SweepGNN vs GCN results (ablations, region holdout,
+data scaling) are in [docs/sweepgnn_results.md](docs/sweepgnn_results.md), with every number in
+[docs/results_tables.md](docs/results_tables.md) (`python3 scripts/report_tables.py > docs/results_tables.md`).
 
 ## Shared evaluation (all baselines)
 

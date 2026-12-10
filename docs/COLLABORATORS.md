@@ -135,7 +135,7 @@ baselines. The best use of it is one strong baseline next to SweepGNN, to see wh
 
 | Person | Owns | Status |
 |---|---|---|
-| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs (3 seeds); ablations (upward only, downward only, no edge features, sum vs mean, hidden 32/64/128); data scaling (25/50/100% of train feeders) | **GCN done**: final `gcn-l8-admit-log` (8 layers, admittance weights, log_l1), test MAE 13.05 ± 0.70 kW, mae_log 0.068 (3 seeds, `docs/gcn_baseline.md`); holdout + scaling running overnight. SweepGNN ablation code done (`--set sweeps=up\|down`, `edge_features=false`, `aggregation=mean`, `hidden_dim`); data-scaling splits done (§4b); all 28 runs in `configs/sweep_sweepgnn.json` running overnight on a cloud VM (`scripts/cloud_setup.sh`) |
+| Evan | Shared scorer, PyG code, **GCN baseline**, and **SweepGNN** (the proposed model): main runs, ablations, region holdout, data scaling | **Done.** Release test MAE: SweepGNN 11.2 ± 0.2 kW (mae_log 0.015), down-sweep-only SweepGNN 7.4 ± 0.5, GCN 12.5 ± 0.2 (mae_log 0.059); all ablations with 3 seeds; holdout and scaling for GCN and SweepGNN (3 seeds each). Write-up: [sweepgnn_results.md](sweepgnn_results.md); all numbers: [results_tables.md](results_tables.md) (regenerate with `python3 scripts/report_tables.py > docs/results_tables.md`). |
 | A | **Non-graph baselines**: MLP on node features; LightGBM on node features plus tree-path features (cumulative r/x to the substation, depth, downstream load). The train-median reference is in `solar_hc/learning/baselines.py` as a template. Also the **speed comparison**: inference time vs OpenDSS `search_seconds` in `dataset_manifest.json`. | not started (`pip install lightgbm`) |
 | B | **GNN baselines**: GraphSAGE, GATv2, GINE with `train_pyg`. Start from the GCN findings: no dropout, weight decay 1e-4, no LR schedule, 4–8 layers. Then a layer sweep (2/4/8/16) for the error-vs-depth plot. | not started |
 | All | **Region holdout of your own models** (section 4a). Plots: error vs depth and feeder size, per-region and per-environment breakdowns; write-up | — |
@@ -152,4 +152,5 @@ add a short note to `docs/` for anything beyond a plain run, as `docs/gcn_baseli
 | PyG converter, `train_pyg` options, sweeps | README → "PyG baselines" |
 | Scorer, prediction format, metrics, `--min-nodes`, breakdowns | README → "Shared evaluation" |
 | GCN tuning results and error analysis | [docs/gcn_baseline.md](gcn_baseline.md) |
+| SweepGNN vs GCN: final results, ablations, holdout, scaling | [docs/sweepgnn_results.md](sweepgnn_results.md), tables in [docs/results_tables.md](results_tables.md) |
 | Dataset release (download, checksum, attribution) | GitHub release `training-corpus-2026-12-09` |
