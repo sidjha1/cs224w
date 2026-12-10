@@ -102,3 +102,7 @@ Script: `scripts/lgbm_ablate.py`.
 - Paired feeder bootstrap, seed 0 (59 feeders), full vs node + local: MAE 8.6 vs 23.5 kW, difference -14.9 kW [-21.0, -9.9].
 - node + path, node + local + path, and the full model are tied on kW MAE (seed spread up to 0.57 kW). Path-only is worse on mae_log and within_20pct but has a lower RMSE (82.5 vs 143 kW); we have not investigated why.
 - Caveat: groups overlap (the min-rating-on-path features include the incoming edge's own rating), and group ablations are not attributions.
+
+Note on constant columns: 8 of the 34 columns have zero variance in the exported data (phase_1, phase_2, is_root, is_load,
+is_transformer_terminal, is_regulator_terminal, n_regulators_on_path, in_kva). So the informative group sizes are
+node 9, local 4, path 7, down 6. They carry no information, so the ablation conclusions are unaffected.
