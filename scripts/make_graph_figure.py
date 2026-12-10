@@ -160,7 +160,7 @@ def main():
     for side in ("top", "right", "bottom"):
         ax.spines[side].set_visible(False)
     ax.tick_params(colors=INK2)
-    ax.set_title(f"(a) One feeder snapshot: {n} nodes, depth {depth.max()}, {int(mask.sum())} labeled meters",
+    ax.set_title(f"(a) One feeder snapshot ({n} nodes, depth {depth.max()}, {int(mask.sum())} labeled meters)",
                  loc="left", fontsize=9.5, color=INK)
 
     # (b) zoom, re-laid out with room for labels
@@ -219,7 +219,7 @@ def main():
     bx.set_xlim(min(xs) - 2.6, max(xs) + 2.0)
     bx.set_ylim(max(depth[v] for v in core) + 2.6, -0.8)
     bx.axis("off")
-    bx.set_title("(b) Zoom: the first branches below the substation", loc="left", fontsize=9.5, color=INK)
+    bx.set_title("(b) Subgraph under the substation", loc="left", fontsize=9.5, color=INK)
 
     # feature cards: one meter (node) and one low-voltage line (edge)
     meter = max((v for v in subtree(big) if mask[v]), key=lambda v: y[v])
