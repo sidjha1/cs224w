@@ -13,6 +13,8 @@
 
 Usage:
     PYTHONPATH=src python scripts/sweepgnn_physics.py --dataset DATA --runs RUNS [--graphs 150]
+e.g. --dataset data/training-corpus-2026-12-09 --runs runs/release. Writes a JSON of all results to
+--out (default docs/figures/data/sweepgnn_physics.json); the write-up is docs/sweepgnn_physics.md.
 """
 from __future__ import annotations
 
@@ -33,7 +35,18 @@ V_MAX = 1.05  # simulator voltage limit, pu
 
 # ----------------------------------------------------------------------------- physics
 class Physics:
-    """Per-node quantities from a linearized backward/forward sweep on one graph."""
+    """Per-node quantities from a linearized backward/forward sweep on one graph.
+
+    Args:
+        graph: a loaded graph (solar_hc.learning.data.load_graph) with raw, unnormalized features.
+        line_scale: multiplier on every line's R and X (ohm), for the counterfactual.
+
+    Main attributes (numpy arrays over nodes): p_sub / q_sub (subtree net load, kW / kvar),
+    size (subtree node count), v_lin (linear voltage estimate, pu), r_path (series line
+    resistance to the substation, ohm), sens (pu voltage rise per kW injected at the node),
+    hc_volt / hc_th / hc_phys (voltage-, thermal- and overall linear HC, kW) and binding
+    ('voltage' or 'thermal', whichever limit is smaller).
+    """
 
     def __init__(self, graph, line_scale=1.0):
         nf, ef = graph.schema["node_features"], graph.schema["edge_features"]
@@ -76,6 +89,7 @@ class Physics:
         n_edge = np.maximum(present.sum(1), 1).astype(float)
 
         def seq(M):
+            """Per-edge (mean self, mean mutual, 2-wire loop) impedance from 3x3 phase matrices M (ohm)."""
             d = np.einsum("nii->ni", M)
             self_mean = np.where(present, d, 0).sum(1) / n_edge
             off = (M.sum((1, 2)) - d.sum(1))
@@ -186,6 +200,7 @@ def states(model, data):
     """Return (upward, downward) hidden states per node; upward is None for the down-only model."""
     captured = {}
     def hook(module, inputs, output):  # must return None, or it would replace the readout output
+        """Capture the readout's input: the concatenated [upward, downward] node states."""
         captured["h"] = inputs[0].detach()
 
     handle = model.readout.register_forward_hook(hook)
@@ -209,11 +224,13 @@ def ridge_r2(train_X, train_y, test_X, test_y, alphas=(1e-3, 1e-2, 1e-1, 1, 10, 
     va, tr = idx[:cut], idx[cut:]
 
     def fit(M, y, alpha):
+        """Closed-form ridge weights (last entry = unpenalized intercept) on the centered target."""
         M1 = np.hstack([M, np.ones((len(M), 1))])
         reg = alpha * np.eye(M1.shape[1]); reg[-1, -1] = 0
         return np.linalg.solve(M1.T @ M1 + reg, M1.T @ (y - ym))
 
     def pred(M, w):
+        """Ridge prediction for rows M with weights w."""
         return np.hstack([M, np.ones((len(M), 1))]) @ w + ym
 
     best = min(alphas, key=lambda a: np.mean((pred(A[va], fit(A[tr], train_y[tr], a)) - train_y[va]) ** 2))
@@ -223,12 +240,14 @@ def ridge_r2(train_X, train_y, test_X, test_y, alphas=(1e-3, 1e-2, 1e-1, 1, 10, 
 
 
 def spearman(a, b):
+    """Spearman rank correlation (ties broken by order rather than averaged)."""
     ra, rb = np.argsort(np.argsort(a)), np.argsort(np.argsort(b))
     return float(np.corrcoef(ra, rb)[0, 1])
 
 
 # ----------------------------------------------------------------------------- main
 def main():
+    """Sample val/test graphs, run the physics and the models on them, and write the four analyses."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--runs", required=True, help="runs/release directory with the SweepGNN checkpoints")
@@ -308,6 +327,7 @@ def main():
 
     # 2. How well does the linear physics estimate track the OpenDSS labels?
     def labeled(split, fn):
+        """Concatenate per-graph array fn(record) over labeled nodes of every graph in `split`."""
         return np.concatenate([fn(r)[r["mask"]] for r in rows[split]])
 
     y = labeled("test", lambda r: r["y"])
@@ -330,6 +350,7 @@ def main():
 
     # 3. Probes. All nodes for structural/flow targets; labeled (customer) nodes for HC targets.
     def build(split, feat_fn, target_fn, labeled_only):
+        """Stack (features, target) rows over a split, dropping non-finite targets."""
         F, T = [], []
         for r in rows[split]:
             f, t = feat_fn(r), target_fn(r)

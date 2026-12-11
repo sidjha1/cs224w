@@ -1,5 +1,9 @@
 """MLP on the 15 node features only (no tree information). Shared prediction format.
 
+Features are signed-log transformed and standardized with train statistics; the target is
+log1p(kW) with an L1 loss; early stopping on val L1. Writes
+runs/release/mlp[_<splits>]_s<seed>/{predictions.csv.gz, model.pt, run.json}.
+
     .venv/bin/python scripts/mlp_fit.py --seed 0
     .venv/bin/python scripts/mlp_fit.py --seed 0 --splits-name holdout_GSO
 """
@@ -19,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def main():
+    """Parse flags, train the MLP with early stopping, and write predictions, weights and summary."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--splits-name", default="release")
     parser.add_argument("--seed", type=int, default=0)
@@ -42,7 +47,7 @@ def main():
     print(f"dataset {z['dataset_id']}, splits {z['splits_name']}, {len(X)} rows")
     train, val = split == "train", split == "val"
 
-    X = np.sign(X) * np.log1p(np.abs(X))
+    X = np.sign(X) * np.log1p(np.abs(X))  # signed log: tames heavy-tailed kW / ohm features
     mean, std = X[train].mean(0), X[train].std(0)
     std[std < 1e-6] = 1.0
     Xt = torch.from_numpy(((X - mean) / std).astype(np.float32))
@@ -58,6 +63,7 @@ def main():
     va_idx = torch.from_numpy(np.where(val)[0])
 
     def predict(idx):
+        """Model output (log1p kW) for row indices `idx`, in chunks of 65536 rows, without gradients."""
         model.eval()
         with torch.no_grad():
             return torch.cat([model(Xt[idx[i:i + 65536]]).squeeze(1) for i in range(0, len(idx), 65536)])

@@ -32,6 +32,7 @@ SETS = {
 
 
 def main():
+    """Train one LightGBM per (feature set, seed) on log1p(HC) and write its predictions and run.json."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
@@ -44,7 +45,7 @@ def main():
     X, names, y, split = z["X"], [str(n) for n in z["names"]], z["y"], z["split"]
     samples, s, node = z["samples"], z["s"], z["node"]
     groups = dict(GROUPS)
-    groups["node"] = names[:15]
+    groups["node"] = names[:15]  # the first 15 prepared columns are the per-node features
     flat = [n for g in groups.values() for n in g]
     assert sorted(flat) == sorted(names), "feature groups must cover every column exactly once"
     print(f"dataset {z['dataset_id']}, {X.shape[0]} rows, groups: " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))

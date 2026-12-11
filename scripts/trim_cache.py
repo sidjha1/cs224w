@@ -15,6 +15,7 @@ CACHE = Path(__file__).resolve().parents[1] / "data" / "smartds_source_cache"
 
 
 def main():
+    """Keep the newest cache entries up to --keep-gb and evict the rest (metadata file first)."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cache", type=Path, default=CACHE)
     parser.add_argument("--keep-gb", type=float, required=True, help="Logical bytes of newest entries to keep")

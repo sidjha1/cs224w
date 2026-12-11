@@ -16,12 +16,14 @@ w = np.random.default_rng(0).multinomial(F, np.full(F, 1 / F), size=4000).astype
 
 
 def err(m):
+    """Seed-averaged per-bus (abs kW error, abs log1p error) for model key `m`; predictions clipped at 0."""
     cs = [c for c in rows[0] if re.fullmatch(rf"pred_{m}_s\d", c)]
     P = [np.clip(np.array([float(r[c]) for r in rows]), 0, None) for c in cs]
     return (np.mean([np.abs(p - y) for p in P], axis=0),
             np.mean([np.abs(np.log1p(p) - np.log1p(y)) for p in P], axis=0))
 
 
+# Pooled MAE for each of the 4000 feeder resamples (rows of w are feeder multiplicities).
 boot = lambda e: (w @ np.bincount(inv, weights=e, minlength=F)) / (w @ C)
 ref = err("sweepgnn")
 print("sweepgnn minus model (negative = sweepgnn better); 95% feeder-bootstrap CI")

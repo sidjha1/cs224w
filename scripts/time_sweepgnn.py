@@ -27,6 +27,7 @@ MODELS = {
 
 
 def reference_predictions(run_dir, samples):
+    """{(sample, node): predicted kW} from a run's predictions.csv.gz, restricted to `samples`."""
     want, out = set(samples), {}
     with gzip.open(run_dir / "predictions.csv.gz", "rt") as f:
         next(f)
@@ -38,6 +39,7 @@ def reference_predictions(run_dir, samples):
 
 
 def main():
+    """Time both SweepGNN checkpoints per graph (1 and 4 threads) and batched; check against saved predictions."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
@@ -72,6 +74,7 @@ def main():
             torch.set_num_threads(threads)
 
             def run(path):
+                """Load, collate and predict one graph; returns (graph, labeled preds, load_s, prep_s, pred_s)."""
                 t0 = time.perf_counter()
                 g = load_graph(path)
                 t1 = time.perf_counter()

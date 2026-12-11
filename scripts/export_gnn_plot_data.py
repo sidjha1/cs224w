@@ -1,6 +1,12 @@
-"""Add GNN results to the figure tables created by export_plot_data.py.
+"""Add GNN results (GraphSAGE-8, GATv2-16, GINE-16) to the figure tables created by export_plot_data.py.
 
-Pass the training worktree as the argument if its runs/ directory lives elsewhere.
+    python3 scripts/export_gnn_plot_data.py [/path/to/training/checkout]
+
+Adds pred_<model>_s<seed> columns to docs/figures/data/test_predictions.csv.gz and replaces
+these models' rows in docs/figures/data/holdout_paired.csv, using the score records in
+results/<model>__*.json. Pass the training worktree as the argument if its runs/ directory
+(which holds the prediction files) lives elsewhere. Each column is checked against its
+score record (same buses, same labels, same MAE).
 """
 import argparse
 import csv
@@ -15,12 +21,14 @@ MODELS = ("sage-l8", "gatv2-l16", "gine-l16")
 
 
 def table(path, opener):
+    """Read a CSV with `opener` (open or gzip.open); return (fieldnames, list of row dicts)."""
     with opener(path, "rt", newline="") as handle:
         reader = csv.DictReader(handle)
         return reader.fieldnames, list(reader)
 
 
 def write(path, opener, fields, rows):
+    """Write row dicts to a CSV atomically (temp file, then rename)."""
     tmp = path.with_suffix(".tmp")
     with opener(tmp, "wt", newline="") as handle:
         writer = csv.DictWriter(handle, fields)
@@ -30,6 +38,7 @@ def write(path, opener, fields, rows):
 
 
 def export(training_root):
+    """Merge every MODELS score record into the two figure tables; prediction paths resolve under `training_root`."""
     path = DATA / "test_predictions.csv.gz"
     fields, rows = table(path, gzip.open)
     index = {(r["sample"], r["node"]): r for r in rows}

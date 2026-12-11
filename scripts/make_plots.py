@@ -1,7 +1,9 @@
 """Figures for the non-graph baselines, built from the saved predictions (test split).
 
-    .venv/bin/python scripts/make_plots.py
-Writes PNGs to docs/figures/. Error bars are the standard deviation over 3 seeds only
+    .venv/bin/python scripts/make_plots.py               # figures 1-5 (needs runs/release predictions)
+    .venv/bin/python scripts/make_plots.py --speed-only  # figure 5 only, from docs/figures/data/
+Writes PNGs to docs/figures/. Also a small library: MODELS, SEEDS, pred_path and get_errors are
+imported by export_plot_data.py and bootstrap_ci.py. Error bars are the standard deviation over 3 seeds only
 (they do not include feeder-level uncertainty; use `evaluate score` CIs for that).
 """
 import json
@@ -29,12 +31,19 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 
 def pred_path(key, seed, holdout=None):
+    """Path of runs/release/<key>[_holdout_<region>]_s<seed>/predictions.csv.gz."""
     tag = f"{key}_holdout_{holdout}" if holdout else key
     return REPO / "runs" / "release" / f"{tag}_s{seed}" / "predictions.csv.gz"
 
 
 def get_errors(index, key, holdout=None, split="test"):
-    """(seeds, n) absolute errors in kW and in log1p space, plus predictions, for one model."""
+    """(seeds, n) absolute errors in kW and in log1p space, plus predictions, for one model.
+
+    Returns:
+        (mask, y, P, abs_err_kw, abs_err_log): `mask` selects the labeled `split` buses of `index`,
+        `y` their labels (kW), and the last three are [seeds, buses] arrays. Callers index this
+        tuple by position (3 = kW error, 4 = log error).
+    """
     preds = []
     for seed in SEEDS:
         p, mask = align(index, read_predictions(pred_path(key, seed, holdout)), split)
@@ -45,6 +54,7 @@ def get_errors(index, key, holdout=None, split="test"):
 
 
 def grouped_bars(ax, labels, series, ylabel=None, log=False):
+    """Draw side-by-side bars on `ax`; `series` is a list of (name, color, means, stds) per model."""
     x = np.arange(len(labels))
     w = 0.8 / len(series)
     for k, (name, color, mean, std) in enumerate(series):
@@ -58,12 +68,14 @@ def grouped_bars(ax, labels, series, ylabel=None, log=False):
 
 
 def group_values(index, mask, group):
+    """Group label of every masked bus, and the group names present, in the display ORDER."""
     present = set(index.group_values(group)[mask])
     names = [g for g in ORDER[group] if g in present]
     return index.group_values(group)[mask], names
 
 
 def main():
+    """Print a sanity-check MAE per model, then draw figures 1-5."""
     index = load_index(DEFAULT_DATASET)
     data = {key: get_errors(index, key) for key, _, _ in MODELS}
     mask, y = data["lgbm_tree"][0], data["lgbm_tree"][1]

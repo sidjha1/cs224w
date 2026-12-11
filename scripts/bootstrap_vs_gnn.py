@@ -28,6 +28,7 @@ print(f"{len(y)} test buses, {F} feeders, models: {', '.join(models)}")
 
 
 def per_seed_errors(model):
+    """Per-seed, per-bus errors for `model`: (abs kW error, abs log1p error), each shaped [seeds, buses]."""
     kw, lg = [], []
     for c in models[model]:
         p = np.clip(np.array([float(r[c]) for r in rows]), 0, None)
@@ -44,11 +45,13 @@ denom = w @ counts
 
 
 def boot(model, which):
+    """Bootstrap distribution (length B) of seed-averaged pooled error; `which` 0 = kW, 1 = log."""
     S = np.stack([np.bincount(inv, weights=e, minlength=F) for e in errors[model][which]])
     return ((w @ S.T) / denom[:, None]).mean(1)
 
 
 def point(model, which):
+    """Point estimate of the pooled error over all buses and seeds."""
     return errors[model][which].mean()
 
 

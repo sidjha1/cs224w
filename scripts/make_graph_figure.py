@@ -31,6 +31,7 @@ HC_CMAP = LinearSegmentedColormap.from_list(
 
 
 def load(feeder, snapshot):
+    """Load one snapshot's graph.pt (dict of tensors) and its feature_schema.json."""
     d = torch.load(DATASET / feeder / snapshot / "graph.pt", weights_only=True)
     import json
     schema = json.loads((DATASET / feeder / snapshot / "feature_schema.json").read_text())
@@ -38,6 +39,7 @@ def load(feeder, snapshot):
 
 
 def node_types(x, nf):
+    """Per-node display type from the one-hot role flags in the node feature matrix `x`."""
     t = np.full(len(x), "junction", dtype=object)
     t[x[:, nf["is_transformer_terminal"]] > 0] = "transformer terminal"
     t[x[:, nf["is_load"]] > 0] = "customer meter"
@@ -63,6 +65,7 @@ def tidy_layout(parent, depth):
     root = int(np.where(parent < 0)[0][0])
 
     def place(v):
+        """Post-order DFS assigning x positions (recursive; feeders can be deep, hence the limit below)."""
         if not children[v]:
             x[v] = counter[0]
             counter[0] += 1
@@ -78,6 +81,7 @@ def tidy_layout(parent, depth):
 
 
 def edge_kind(attr, ef):
+    """'transformer', 'switch' or 'line' from an edge's feature vector."""
     if attr[ef["is_transformer"]] > 0:
         return "transformer"
     if attr[ef["is_switch"]] > 0:
@@ -86,6 +90,7 @@ def edge_kind(attr, ef):
 
 
 def main():
+    """Lay out the feeder, pick the zoom subgraph, draw both panels and save the figure."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--feeder", default="AUS_P5U_p5uhs1_1247--p5udt6240")
     parser.add_argument("--snapshot", default="base_timeseries/season2_hour12")
@@ -109,12 +114,14 @@ def main():
     # ---- choose the zoom: the substation's first branches, ending in two transformers of very
     # different size (the label behind each is set mostly by that transformer).
     def subtree(v):
+        """All nodes in the subtree rooted at `v` (including `v`)."""
         out, stack = [], [v]
         while stack:
             u = stack.pop(); out.append(u); stack += children[u]
         return out
 
     def path_to_root(v):
+        """Nodes from `v` up to the substation, inclusive."""
         out = [v]
         while parent[out[-1]] >= 0:
             out.append(parent[out[-1]])

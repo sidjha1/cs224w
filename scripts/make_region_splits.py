@@ -24,10 +24,12 @@ REGIONS = ("AUS", "GSO", "SFO")
 
 
 def region(feeder):
+    """Region code (AUS / GSO / SFO): the prefix of a feeder id such as 'SFO_P2R_...'."""
     return feeder.split("_", 1)[0]
 
 
 def main():
+    """Write holdout_<R>.json and holdout_<R>_paired.json for each region."""
     base = json.loads(RELEASE.read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     for held in REGIONS:

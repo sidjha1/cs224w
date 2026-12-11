@@ -33,6 +33,7 @@ PYG_MODELS = {"gcn-l8": ("gcn", 8), "sage-l8": ("sage", 8), "gatv2-l16": ("gatv2
 
 
 def main():
+    """Build every model, time load / prepare / predict per graph at 1 and 4 threads, then batched."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
@@ -84,6 +85,7 @@ def main():
             torch.set_num_threads(threads)
 
             def run(path):
+                """Seconds spent on (load, prepare, predict) for one graph file."""
                 t0 = time.perf_counter()
                 g = load_graph(path)
                 t1 = time.perf_counter()

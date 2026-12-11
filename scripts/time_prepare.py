@@ -15,6 +15,7 @@ from solar_hc.learning.lgbm_baseline import graph_features
 
 
 def main():
+    """Sample test graphs, time loading and LightGBM feature building, save runs/timing/features.npz."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
@@ -33,6 +34,7 @@ def main():
     paths = [index.root / "samples" / index.samples[i] / "graph.pt" for i in pick]
 
     def run_once(path):
+        """Load one graph and build features for its labeled buses; returns (X, n_nodes, load_s, feat_s)."""
         t0 = time.perf_counter()
         data = torch.load(path, map_location="cpu", weights_only=True)
         t1 = time.perf_counter()

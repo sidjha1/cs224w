@@ -30,6 +30,7 @@ SMALL_COLUMNS = ("mae_kw", "mae_log", "rmse_kw")
 
 
 def flags(options):
+    """{'hidden_dim': 64} -> ['--hidden-dim', '64'] for the train_pyg command line."""
     out = []
     for key, value in options.items():
         out += [f"--{key.replace('_', '-')}", str(value)]
@@ -37,6 +38,7 @@ def flags(options):
 
 
 def main():
+    """Train every run of the sweep config in a thread pool, score each on val, keep summary.md current."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("config")
     parser.add_argument("--workers", type=int, default=3)
@@ -48,6 +50,7 @@ def main():
     indexes, results, lock = {}, {}, threading.Lock()
 
     def index_for(splits):
+        """Cached evaluation index for a split file (None = release split); thread-safe."""
         # A run may set "splits" (e.g. configs/splits/holdout_GSO.json); score with the same file.
         with lock:
             if splits not in indexes:
@@ -55,6 +58,7 @@ def main():
             return indexes[splits]
 
     def write_summary():
+        """Rewrite summary.md with all finished runs ranked by val MAE (call with `lock` held)."""
         rows = sorted(results.items(), key=lambda kv: kv[1].get("mae_kw", float("inf")))
         lines = [f"# {spec['name']}: validation ranking ({len(results)}/{len(spec['runs'])} runs)", "",
                  f"Columns marked ≥{MIN_NODES} exclude feeders with fewer than {MIN_NODES} buses.", "",
@@ -72,6 +76,7 @@ def main():
         (root / "summary.md").write_text("\n".join(lines) + "\n")
 
     def run(name, options):
+        """Train one run in a subprocess (unless its predictions exist), then score it on val."""
         out = root / name
         settings = {**spec.get("base", {}), **options}
         preds = out / "predictions.csv.gz"

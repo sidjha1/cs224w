@@ -18,6 +18,7 @@ SEEDS = [0, 1, 2]
 
 
 def main():
+    """Print a feature-set x num_leaves table of validation MAE (kW)."""
     z = np.load(REPO / "runs" / "features" / "prepared_release.npz", allow_pickle=False)
     X, names, y, split = z["X"], [str(n) for n in z["names"]], z["y"], z["split"]
     groups = dict(GROUPS)

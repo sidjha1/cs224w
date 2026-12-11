@@ -1,4 +1,10 @@
-"""Render one sorted MAE chart per held-out region from the committed test scores."""
+"""Render one sorted MAE chart per held-out region from the committed test scores.
+
+    python3 scripts/plot_heldout_results.py [--out docs/figures/heldout]
+
+For each region R, the models trained on holdout_<R> (R never seen in train/val) are scored on
+all of R's feeders; writes heldout-<R>-sorted.{png,pdf}. Same style as plot_core_results.py.
+"""
 
 import argparse
 from math import ceil
@@ -11,6 +17,10 @@ from report_tables import REPO, pick
 
 
 def region_scores(region, feeders):
+    """(mean MAE, std MAE, label, color) per model for one held-out region, sorted by mean.
+
+    `feeders` is the expected number of test feeders, used as a consistency check.
+    """
     split = f"holdout_{region}"
     directories = {model: directory for _, model, _, directory, _ in REPORT_MODELS}
     rows = []
@@ -27,10 +37,11 @@ def region_scores(region, feeders):
 
 
 def main():
+    """Draw one chart per region with a shared y-axis limit."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=REPO / "docs/figures/heldout")
     out = parser.parse_args().out
-    regions = {"AUS": 127, "GSO": 61, "SFO": 204}
+    regions = {"AUS": 127, "GSO": 61, "SFO": 204}  # feeders per region in the corpus
     scores = {region: region_scores(region, count) for region, count in regions.items()}
     peak = max(avg + sd for rows in scores.values() for avg, sd, _, _ in rows)
     limit = 5 * ceil((peak + 3) / 5)

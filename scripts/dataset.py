@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
-"""Start, inspect, or gracefully stop the resumable dataset producer."""
+"""Start, inspect, or gracefully stop the resumable dataset producer.
+
+Thin wrapper around `python -m solar_hc.corpus.run` (the corpus supervisor) for the
+configs/corpus_10h.json run that writes data/training_10h. The supervisor runs detached
+and holds data/training_10h/run.lock, which this script uses to find its PID.
+
+    python3 scripts/dataset.py start            # launch (fails if the deadline has passed)
+    python3 scripts/dataset.py resume --hours 4 # relaunch with 4 more wall-clock hours
+    python3 scripts/dataset.py status           # summary.json counts and per-feeder progress
+    python3 scripts/dataset.py stop             # SIGTERM; completed work is kept
+"""
 import argparse
 from datetime import datetime
 import fcntl
@@ -17,6 +27,11 @@ ROOT = PROJECT / 'data/training_10h'
 
 
 def running_pid():
+    """Return the PID of a live supervisor, or None.
+
+    If we can take the exclusive lock, nobody holds it and nothing is running; otherwise the
+    lock file contains the holder's PID.
+    """
     path = ROOT / 'run.lock'
     if not path.exists():
         return None
@@ -31,6 +46,7 @@ def running_pid():
 
 
 def main():
+    """Dispatch the start / resume / status / stop subcommand."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['start', 'resume', 'status', 'stop'])
     parser.add_argument('--hours', type=float, help='Give a resumed run this many additional wall-clock hours')

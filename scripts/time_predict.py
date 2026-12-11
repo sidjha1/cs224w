@@ -1,4 +1,11 @@
-"""Time LightGBM prediction per graph and combine with the PyTorch-side timings (no torch here)."""
+"""Time LightGBM prediction per graph and combine with the PyTorch-side timings (no torch here).
+
+    .venv/bin/python scripts/time_predict.py [--model runs/release/lgbm_tree_s0/model.txt]
+Run scripts/time_prepare.py first: it writes runs/timing/features.npz (per-graph features and
+load / feature-building times). This script adds the booster's per-graph predict time and writes
+runs/timing/summary.json (copied to docs/figures/data/timing_summary.json by export_plot_data.py).
+Kept in a separate process so LightGBM and PyTorch thread pools do not interfere.
+"""
 import argparse
 import json
 import time
@@ -11,12 +18,13 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def main():
+    """Time per-graph prediction at 1 and 4 threads and write the combined timing summary."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=str(REPO / "runs" / "release" / "lgbm_tree_s0" / "model.txt"))
     args = parser.parse_args()
     z = np.load(REPO / "runs" / "timing" / "features.npz")
     X, counts = z["X"], z["counts"]
-    bounds = np.concatenate([[0], np.cumsum(counts)])
+    bounds = np.concatenate([[0], np.cumsum(counts)])  # rows of graph g are X[bounds[g]:bounds[g + 1]]
     booster = lgb.Booster(model_file=args.model)
     load_s, feat_s, opendss = z["load_s"].mean(), z["feat_s"].mean(), z["opendss_s"].mean()
     buses = counts.mean()

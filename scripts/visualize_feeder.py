@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Generate an offline feeder explorer using only Python's standard library.
 
+Reads one processed feeder directory (graph.json from solar_hc.graph / export, plus optional
+labels.json from the HC search), embeds it as JSON into the scripts/feeder_viewer.html template,
+and writes a self-contained HTML page (default outputs/visualizations/feeder-local.html).
+
     python3 scripts/visualize_feeder.py --open
     python3 scripts/visualize_feeder.py --data-dir data/processed/ANOTHER_FEEDER
 """
@@ -17,6 +21,11 @@ DEFAULT_FEEDER = "SFO_P1U_p1uhs0_1247--p1udt942"
 
 
 def make_data(directory):
+    """Viewer payload (nodes with role / voltage / HC, edges, summary counts) from a feeder directory.
+
+    For each labeled bus, `limits` records the first violation kind (voltage / thermal) at the
+    upper bracket of its HC search, read from the per-bus search trace.
+    """
     graph = json.loads((directory / "graph.json").read_text())
     labels_path = directory / "labels.json"
     labels = json.loads(labels_path.read_text())["buses"] if labels_path.exists() else {}
@@ -48,6 +57,7 @@ def make_data(directory):
 
 
 def main():
+    """Build the payload, fill the HTML template, write it, and optionally open it in a browser."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data" / "processed" / DEFAULT_FEEDER,
                         help="Processed feeder directory containing graph.json and optional labels.json")

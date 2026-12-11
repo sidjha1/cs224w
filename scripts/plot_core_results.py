@@ -1,4 +1,13 @@
-"""Render the five three-seed release-test figures from committed scoring records."""
+"""Render the five three-seed release-test figures from committed scoring records.
+
+    python3 scripts/plot_core_results.py [--chart all|mae|log-mae|f1|false-approvals|false-rejections]
+                                         [--request-kw 50] [--out docs/figures/core]
+
+Each bar is one model (mean over seeds 0-2, error bar = std over seeds), colored by family.
+Records are the results/*.json score files written by `solar_hc.learning.evaluate score`,
+selected with report_tables.pick. The approval charts treat a request of `--request-kw` kW as
+approved when the predicted HC is at least that size.
+"""
 
 import argparse
 from math import isfinite
@@ -40,6 +49,12 @@ CHARTS = {
 
 
 def seed_score(record, chart, kw):
+    """Value of `chart` for one seed's score record (MAE in kW, log MAE, F1, or a rate in %).
+
+    F1 is rebuilt from the stored rates: precision = 1 - false-approval rate (share of approved
+    requests that are infeasible) and recall = 1 - missed-approval rate (share of feasible
+    requests rejected).
+    """
     metrics = record["metrics"]
     if chart in ("mae", "log-mae"):
         key = "mae_kw" if chart == "mae" else "mae_log"
@@ -56,6 +71,7 @@ def seed_score(record, chart, kw):
 
 
 def plot(chart, kw, records, out):
+    """Draw one sorted bar chart and save it as <out>/<stem>.{png,pdf}."""
     title, ylabel, fmt, suffix = CHARTS[chart]
     rows = []
     for model, label, color in MODELS:
@@ -98,6 +114,7 @@ def plot(chart, kw, records, out):
 
 
 def main():
+    """Load and check the release-test records for every model, then draw the requested charts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chart", choices=["all", *CHARTS], default="all")
     parser.add_argument("--request-kw", type=int, choices=[5, 10, 20, 50, 100], default=50)

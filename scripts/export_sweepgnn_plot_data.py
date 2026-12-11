@@ -39,12 +39,14 @@ def add_column(index, fields, rows, record, col, training_root):
 
 
 def paired_row(record, region, key, trained_on):
+    """One holdout_paired.csv row (region, model, trained-on split, seed, MAE kW, MAE log) from a score record."""
     m = record["metrics"]
     return dict(region=region, n_feeders=record["feeders"], model=key, trained_on=trained_on, seed=record["seed"],
                 mae_kw=f"{m['mae_kw']['value']:.6g}", mae_log=f"{m['mae_log']['value']:.6g}")
 
 
 def export(training_root):
+    """Add release-test prediction columns and paired region-holdout rows for every model in KEYS."""
     path = DATA / "test_predictions.csv.gz"
     fields, rows = table(path, gzip.open)
     index = {(r["sample"], r["node"]): r for r in rows}

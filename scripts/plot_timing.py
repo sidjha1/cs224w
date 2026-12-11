@@ -23,6 +23,7 @@ SIMULATOR = ("OpenDSS\nsimulation", "#D9D9D9")
 
 
 def fmt_time(seconds):
+    """Human-readable duration: seconds above 1 s, milliseconds below."""
     return f"{seconds:.1f} s" if seconds >= 1 else f"{seconds * 1000:.1f} ms"
 
 
@@ -69,6 +70,7 @@ def draw(rows, title, ylabel, out, stem, opendss_s, show_simulator):
 
 
 def main():
+    """Collect per-graph and batched timings for every timed model and draw both figures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=REPO / "docs/figures/core")
     args = parser.parse_args()

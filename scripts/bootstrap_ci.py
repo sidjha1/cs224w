@@ -21,9 +21,12 @@ B = 4000
 
 
 def main():
+    """Compute per-model and paired-difference bootstrap CIs, print them and write the CSV."""
     index = load_index(DEFAULT_DATASET)
     store = {k: get_errors(index, k) for k in KEYS}
     mask = store["lgbm_tree"][0]
+    # inv maps each test bus to a feeder index 0..F-1. A bootstrap resample is a vector of feeder
+    # multiplicities (row of w); pooled MAE of a resample = sum_f w_f * err_sum_f / sum_f w_f * n_f.
     _, inv = np.unique(index.feeder[mask], return_inverse=True)
     F = inv.max() + 1
     counts = np.bincount(inv, minlength=F).astype(float)
@@ -32,11 +35,16 @@ def main():
     print(f"{mask.sum()} test buses, {F} feeders, {B} bootstrap resamples")
 
     def boot(key, which, seeds=None):
+        """Bootstrap distribution (length B) of seed-averaged pooled error for model `key`.
+
+        `which` indexes the get_errors tuple (3 = abs error in kW, 4 = abs log error).
+        """
         err = store[key][which] if seeds is None else store[key][which][seeds]
         S = np.stack([np.bincount(inv, weights=e, minlength=F) for e in err])
         return ((w @ S.T) / denom[:, None]).mean(1)
 
     def point(key, which):
+        """Point estimate: pooled error per seed, averaged over seeds."""
         return store[key][which].mean(1).mean()
 
     rows = []

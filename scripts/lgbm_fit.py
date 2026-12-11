@@ -1,5 +1,10 @@
 """Fit LightGBM on a prepared .npz and write predictions in the shared format.
 
+Reads runs/features/prepared_<splits>.npz (built by solar_hc.learning.lgbm_prepare), trains an
+L1 regressor (on log1p(kW) by default) with early stopping on the val split, and writes
+runs/release/lgbm_<features>[_<splits>]_s<seed>/{predictions.csv.gz, model.txt, run.json}.
+`--features node` keeps only the 15 per-node columns; `tree` adds the path / subtree aggregates.
+
     .venv/bin/python scripts/lgbm_fit.py --features tree --seed 0
     .venv/bin/python scripts/lgbm_fit.py --features tree --seed 0 --splits-name holdout_GSO
 """
@@ -17,6 +22,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def main():
+    """Parse flags, fit the booster, and write predictions, model and summary."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--features", choices=["tree", "node"], default="tree")
     parser.add_argument("--target", choices=["log", "raw"], default="log")
@@ -39,6 +45,7 @@ def main():
     if args.features == "node":
         X, names = X[:, :15], names[:15]
 
+    # Target transform and its inverse; predictions are mapped back to kW and clipped at 0.
     fwd = np.log1p if args.target == "log" else (lambda a: a)
     inv = np.expm1 if args.target == "log" else (lambda a: a)
     params = dict(objective="regression_l1", metric="l1", learning_rate=args.learning_rate,

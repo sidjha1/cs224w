@@ -22,6 +22,7 @@ GROUPS = ["region", "environment", "scenario", "season", "hour", "depth_bin", "f
 
 
 def main():
+    """Write test_predictions.csv.gz and holdout_paired.csv for the non-graph models and copy the timing JSONs."""
     index = load_index(DEFAULT_DATASET)
     stored = {key: get_errors(index, key) for key, _, _ in MODELS}
     mask, y = stored["lgbm_tree"][0], stored["lgbm_tree"][1]

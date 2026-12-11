@@ -21,6 +21,7 @@ SEED = 224
 
 
 def main():
+    """Write scale_<pct>.json for each fraction in FRACTIONS."""
     base = json.loads(RELEASE.read_text())
     by_region = {}
     for feeder in sorted(base["train"]):

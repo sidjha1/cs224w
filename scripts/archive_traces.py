@@ -21,12 +21,18 @@ ROOT = Path(__file__).resolve().parents[1] / "data" / "training_10h"
 
 
 def atomic_write(path, data: bytes):
+    """Write `data` to `path` via a temp file + rename so readers never see a partial file."""
     temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_bytes(data)
     temporary.replace(path)
 
 
 def one_pass(root):
+    """Archive traces for every completed sample of every finished feeder job under `root`.
+
+    Returns:
+        (number of samples archived, bytes saved on disk).
+    """
     try:
         jobs = json.loads((root / "run_state.json").read_text())["jobs"]
     except (OSError, ValueError):
@@ -47,6 +53,7 @@ def one_pass(root):
             if side.exists():  # merge with an earlier partial archive
                 traces = {**json.loads(gzip.decompress(side.read_bytes())), **traces}
             blob = gzip.compress(json.dumps(traces, sort_keys=True).encode(), 6)
+            # Verify the archive decodes to the same buses before dropping traces from labels.json.
             if json.loads(gzip.decompress(blob)).keys() != traces.keys():
                 raise RuntimeError(f"Archive round-trip failed: {side}")
             before = labels_path.stat().st_size
@@ -58,6 +65,7 @@ def one_pass(root):
 
 
 def main():
+    """Parse CLI flags and run one pass, or loop forever with --watch."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--watch", type=float, help="Repeat every N seconds")
