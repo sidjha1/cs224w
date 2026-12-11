@@ -24,6 +24,8 @@ Paired scores use identical release-test feeders from the named region. Gap is h
 
 The release models were selected by validation MAE over 2, 4, 8, and 16 layers with seed 0. The table reports test MAE from the selected checkpoints across seeds 0, 1, and 2. Each regional holdout used the selected depth and seed 0. Runs used CPU or CUDA.
 
+**Training settings** (from the run configs in the W&B project `sidjha1/cs224w-solar-hc`, all 48 runs): L1 loss on kW, hidden 64, lr 1e-3, no edge weights, max 150 epochs, early stopping patience 20 on validation MAE. Every run stopped early; none reached 150 epochs. Best epochs for the headline models: GraphSAGE-8 53/82/56, GATv2-16 86/104/15, GINE-16 89/28/27 (seeds 0/1/2). GCN and SweepGNN used L1 on log1p(kW), max 300 epochs, patience 40, so mae_log comparisons between the two groups mix architecture with loss and budget.
+
 The shared figure data includes nine release prediction columns and the paired regional scores for these models. After regenerating Jaden's base tables, run `python3 scripts/export_gnn_plot_data.py /path/to/training-worktree` to add the GNN columns and rows using the predictions referenced in the score JSONs.
 
 ## Inference time
