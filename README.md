@@ -59,12 +59,12 @@ every value there is generated from the committed `results/*.json` by `scripts/r
 | Train median (constant) | 95.1 | 0.668 | [results_tables.md](docs/results_tables.md) |
 | LightGBM, node features only | 25.3 | 0.286 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
 | LightGBM + hand-built tree-path features | 9.02 | 0.056 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
-| GCN, 8 layers (admittance weights, log-L1) | 12.5 | 0.059 | [results_tables.md](docs/results_tables.md) |
-| GraphSAGE, 8 layers (kW-L1) | 11.99 | – | [gnn_baselines.md](docs/gnn_baselines.md) |
-| GATv2, 16 layers (kW-L1) | 10.85 | – | [gnn_baselines.md](docs/gnn_baselines.md) |
-| GINE, 16 layers (log-L1) | 9.97 | 0.0166 | [gnn_baselines.md](docs/gnn_baselines.md) |
-| **SweepGNN** (log-L1) | 11.2 | **0.015** | [results_tables.md](docs/results_tables.md) |
-| **SweepGNN, down sweep only** (log-L1) | **7.4** | 0.018 | [results_tables.md](docs/results_tables.md) |
+| GCN, 8 layers (admittance edge weights) | 12.5 | 0.059 | [results_tables.md](docs/results_tables.md) |
+| GraphSAGE, 8 layers | 11.99 | 0.078 | [gnn_baselines.md](docs/gnn_baselines.md), [nongraph_baselines.md](docs/nongraph_baselines.md) |
+| GATv2, 16 layers | 10.85 | 0.028 | [gnn_baselines.md](docs/gnn_baselines.md), [nongraph_baselines.md](docs/nongraph_baselines.md) |
+| GINE, 16 layers | 9.97 | 0.0166 | [gnn_baselines.md](docs/gnn_baselines.md) |
+| **SweepGNN** | 11.2 | **0.015** | [results_tables.md](docs/results_tables.md) |
+| **SweepGNN, down sweep only** | **7.4** | 0.018 | [results_tables.md](docs/results_tables.md) |
 
 Mean kW error is dominated by the 0.6% of buses with HC >= 1 MW; below 1 MW SweepGNN's MAE is 3-5x lower than
 GCN's in every HC range. Ablations, region holdouts, data scaling, inference timing (all GNNs run in
