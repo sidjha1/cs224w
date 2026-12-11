@@ -60,9 +60,9 @@ every value there is generated from the committed `results/*.json` by `scripts/r
 | LightGBM, node features only | 25.3 | 0.286 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
 | LightGBM + hand-built tree-path features | 9.02 | 0.056 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
 | GCN, 8 layers (admittance edge weights) | 12.5 | 0.059 | [results_tables.md](docs/results_tables.md) |
-| GraphSAGE, 8 layers | 11.99 | 0.078 | [gnn_baselines.md](docs/gnn_baselines.md), [nongraph_baselines.md](docs/nongraph_baselines.md) |
-| GATv2, 16 layers | 10.85 | 0.028 | [gnn_baselines.md](docs/gnn_baselines.md), [nongraph_baselines.md](docs/nongraph_baselines.md) |
-| GINE, 16 layers | 9.97 | 0.0166 | [gnn_baselines.md](docs/gnn_baselines.md) |
+| GraphSAGE, 8 layers, log-L1 | 12.90 | 0.0570 | [Final baseline experiments](docs/gnn_baselines.md) |
+| GATv2, 16 layers, log-L1 | 10.76 | 0.0190 | [Final baseline experiments](docs/gnn_baselines.md) |
+| GINE, 8 layers, log-L1 | 10.17 | 0.0216 | [Final baseline experiments](docs/gnn_baselines.md) |
 | **SweepGNN** | 11.2 | **0.015** | [results_tables.md](docs/results_tables.md) |
 | **SweepGNN, down sweep only** | **7.4** | 0.018 | [results_tables.md](docs/results_tables.md) |
 
@@ -743,14 +743,14 @@ one sample standard deviation across seeds. Models are ordered best first for ea
 ## Reproduce the held-out region figures
 
 ```sh
-uv run --no-project --with matplotlib python scripts/plot_heldout_results.py
+uv run --no-project --with matplotlib python scripts/plot_heldout_results.py --metric mae_log
 ```
 
-This writes a sorted MAE chart for each of AUS, GSO, and SFO to `docs/figures/heldout/`
+This reproduces the blog’s sorted mean absolute log error chart for each of AUS, GSO, and SFO to `docs/figures/heldout/`
 in PNG and vector PDF formats. Use `--out PATH` to choose another directory.
 Each chart uses the full held-out region for testing and ranks the nine models by
-mean MAE across seeds 0, 1, and 2. Error bars show one sample standard deviation.
-The three charts share a common MAE scale in kW.
+mean absolute log error across seeds 0, 1, and 2. Error bars show one sample standard deviation.
+The three charts share a common scale. Use `--metric mae_kw` for the kW MAE charts.
 
 ## Sources
 

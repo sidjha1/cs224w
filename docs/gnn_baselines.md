@@ -1,4 +1,26 @@
-# GNN baseline test MAE (kW)
+# GNN baseline experiments
+
+## Final log-L1 baselines used in the blog
+
+We swept 2, 4, 8 and 16 layers with seed 0 and selected each model by validation MAE in kW. We evaluated the selected depth with seeds 0, 1 and 2 on the release split and on each of the three regional holdouts. The table shows release test means and sample standard deviations.
+
+| Model | Layers | Test MAE (kW) | Mean absolute log error |
+|---|---:|---:|---:|
+| GraphSAGE | 8 | 12.90 ± 0.29 | 0.0570 ± 0.0029 |
+| GATv2 | 16 | 10.76 ± 0.73 | 0.0190 ± 0.0027 |
+| GINE | 8 | 10.17 ± 0.93 | 0.0216 ± 0.0017 |
+
+The [depth sweep](figures/data/log-l1/depth_sweep.csv) records validation scores for every candidate. The [per-seed metrics](figures/data/log-l1/metrics.csv) cover the release, whole-region holdout and paired-region evaluations. The raw score records in [results](../results) use model IDs `sage-l8-logl1`, `gatv2-l16-logl1` and `gine-l8-logl1`. In the [shared predictions CSV](figures/data/test_predictions.csv.gz), the nine new columns have names ending in `_logl1_s0`, `_logl1_s1` or `_logl1_s2`.
+
+For example, to train the selected release GINE with seed 0 on the frozen dataset:
+
+```sh
+python -m solar_hc.learning.train_pyg --model gine --layers 8 --seed 0 --loss log_l1 --hidden 64 --epochs 150 --patience 20 --batch-size 32 --lr 0.001 --weight-decay 0.0001 --device cuda --threads 3
+```
+
+Use `--splits configs/splits/holdout_AUS.json` (or GSO or SFO) and a separate `--out` directory for each regional run. [Rebuild the figures from the committed scores](../README.md#reproduce-the-core-test-figures).
+
+## Earlier kW-L1 experiments
 
 | Model | Seed 0 | Seed 1 | Seed 2 | Mean | Sample SD |
 |---|---:|---:|---:|---:|---:|
@@ -44,7 +66,7 @@ Paired feeder bootstrap on test, same seed (`evaluate compare`):
 - **Down-only SweepGNN vs GINE log-L1, kW MAE:** -2.8, -2.3, -2.5 kW; P(down-only better) 0.997, 0.942, 0.983. mae_log is mixed: down-only better on seeds 0 and 2, worse on seed 1.
 - **SweepGNN vs GINE log-L1:** mae_log -0.0013, -0.0005, -0.0022, P(SweepGNN better) 0.999, 0.73, 1.000. kW MAE +1.7, +1.3, +0.7 kW, with all intervals including 0.
 
-**Reading.** With the loss matched, the log loss halves GINE's mae_log (0.028 to 0.017) and costs about 1.1 kW of MAE, the same trade SweepGNN showed. The earlier 1.8x mae_log gap between SweepGNN and GINE was mostly the loss. With the loss matched, SweepGNN keeps a small mae_log edge (about 8%) and GINE has a small, non-significant kW edge. Down-only SweepGNN keeps the lowest kW MAE, by about 2.5 kW against GINE log-L1, consistent across all three seeds. GraphSAGE and GATv2 were not retrained.
+**Reading.** With the loss matched, the log loss halves GINE's mae_log (0.028 to 0.017) and costs about 1.1 kW of MAE, the same trade SweepGNN showed. The earlier 1.8x mae_log gap between SweepGNN and GINE was mostly the loss. With the loss matched, SweepGNN keeps a small mae_log edge (about 8%) and GINE has a small, non-significant kW edge. Down-only SweepGNN keeps the lowest kW MAE, by about 2.5 kW against GINE log-L1, consistent across all three seeds. This earlier comparison retrained GINE alone.
 
 The shared figure data includes nine release prediction columns and the paired regional scores for these models. After regenerating Jaden's base tables, run `python3 scripts/export_gnn_plot_data.py /path/to/training-worktree` to add the GNN columns and rows using the predictions referenced in the score JSONs.
 

@@ -1,0 +1,10 @@
+100625 test buses, 59 feeders, models: lgbm_tree, gatv2_l16_logl1
+
+per model (mean over seeds, 95% feeder-bootstrap CI)
+  lgbm_tree      seeds=3  mae_kw 9.02 [5.54, 13.29]   mae_log 0.0563 [0.0481, 0.0652]
+  gatv2_l16_logl1 seeds=3  mae_kw 10.76 [6.01, 16.31]   mae_log 0.0190 [0.0171, 0.0212]
+  (check: lgbm_tree should be about 9.03 kW and 0.0563)
+
+paired differences, GNN - lgbm_tree (negative = GNN better)
+  gatv2_l16_logl1 mae_kw   +1.73 [-0.7069, +4.686]  P(GNN better)=0.101
+  gatv2_l16_logl1 mae_log  -0.03736 [-0.04539, -0.03001]  P(GNN better)=1.000

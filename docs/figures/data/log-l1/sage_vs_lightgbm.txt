@@ -1,0 +1,10 @@
+100625 test buses, 59 feeders, models: lgbm_tree, sage_l8_logl1
+
+per model (mean over seeds, 95% feeder-bootstrap CI)
+  lgbm_tree      seeds=3  mae_kw 9.02 [5.54, 13.29]   mae_log 0.0563 [0.0481, 0.0652]
+  sage_l8_logl1  seeds=3  mae_kw 12.90 [7.67, 19.12]   mae_log 0.0570 [0.0502, 0.0647]
+  (check: lgbm_tree should be about 9.03 kW and 0.0563)
+
+paired differences, GNN - lgbm_tree (negative = GNN better)
+  sage_l8_logl1  mae_kw   +3.876 [+1.191, +7.488]  P(GNN better)=0.000
+  sage_l8_logl1  mae_log  +0.0006373 [-0.009599, +0.01022]  P(GNN better)=0.444

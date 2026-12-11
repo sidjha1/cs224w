@@ -1,4 +1,4 @@
-"""Add GNN results (GraphSAGE-8, GATv2-16, GINE-16) to the figure tables created by export_plot_data.py.
+"""Add final log-L1 GNN results (GraphSAGE-8, GATv2-16, GINE-8) to the figure tables created by export_plot_data.py.
 
     python3 scripts/export_gnn_plot_data.py [/path/to/training/checkout]
 
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "docs/figures/data"
-MODELS = ("sage-l8", "gatv2-l16", "gine-l16")
+MODELS = ("sage-l8-logl1", "gatv2-l16-logl1", "gine-l8-logl1")
 
 
 def table(path, opener):

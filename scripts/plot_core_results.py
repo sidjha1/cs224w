@@ -27,9 +27,9 @@ MODELS = [
     ("lgbm-node", "LightGBM\nnode", "#EFC6C1"),
     ("lgbm-tree", "LightGBM\ntree", "#E4A7A2"),
     ("gcn-l8-admit-log", "GCN", "#E1F1E2"),
-    ("sage-l8", "GraphSAGE", "#C7E6C8"),
-    ("gatv2-l16", "GATv2", "#B1DBB4"),
-    ("gine-l16", "GINE", "#90CA96"),
+    ("sage-l8-logl1", "GraphSAGE", "#C7E6C8"),
+    ("gatv2-l16-logl1", "GATv2", "#B1DBB4"),
+    ("gine-l8-logl1", "GINE", "#90CA96"),
     ("sweepgnn", "SweepGNN\nboth sweeps", "#AAC5E1"),
     ("sweepgnn-down-only-e300", "SweepGNN\ndown only", "#6799C9"),
 ]
