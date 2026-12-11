@@ -1,3 +1,13 @@
+"""Single-feeder labeling pipeline: prepare -> label -> export.
+
+``prepare`` verifies the downloaded source, samples a baseline snapshot and
+extracts the bus graph (cached in ``processed/<feeder>/`` with a fingerprint so
+an interrupted run can resume only with identical inputs and code). ``label``
+runs ``search.find_capacity`` for each customer (load) bus, checkpointing
+after every bus, then writes ``graph.pt``, ``labels.csv`` and ``summary.json``.
+The corpus runner (``solar_hc.corpus.run``) calls these same functions per
+feeder.
+"""
 from __future__ import annotations
 
 from collections import Counter
@@ -16,6 +26,11 @@ from .source import download, verify
 
 
 def split_feeders(feeder_ids, seed=224):
+    """Shuffle feeders into a 70/15/15 train/val/test split by whole feeder.
+
+    Splitting by feeder (not by bus) keeps evaluation on unseen circuits.
+    With fewer than three feeders everything goes to train.
+    """
     feeders = sorted(set(feeder_ids))
     random.Random(seed).shuffle(feeders)
     if len(feeders) < 3:
@@ -27,6 +42,8 @@ def split_feeders(feeder_ids, seed=224):
 
 
 def run_identity(config, source):
+    """Return everything a prepared run depends on: config, source manifest,
+    hashes of this package's top-level modules, and library versions."""
     return {"config": config, "source": source,
             "code": {path.name: sha256(path) for path in sorted(Path(__file__).parent.glob("*.py"))},
             "versions": {name: importlib.metadata.version(name) for name in
@@ -34,6 +51,16 @@ def run_identity(config, source):
 
 
 def prepare(config):
+    """Load or create the baseline snapshot and graph for one feeder.
+
+    Returns:
+        ``(simulator, snapshot, graph, fingerprint)``; the simulator has the
+        snapshot applied and is ready for ``set_injection_bus``/``evaluate``.
+
+    Raises:
+        ValueError: if a cached preparation exists but was made with a
+            different identity, was edited, or used another engine version.
+    """
     source = verify(config)
     _, output = paths(config)
     run_path = output / "run.json"
@@ -64,6 +91,20 @@ def prepare(config):
 
 
 def label(config, max_buses=None, prepared=None, candidate_buses=None):
+    """Compute hosting-capacity labels for a feeder's customer buses.
+
+    Args:
+        config: feeder config (search settings ``initial_kw``,
+            ``ceiling_kw``, ``tolerance_kw``, ``audit_points``).
+        max_buses: label at most this many not-yet-labeled buses this call.
+        prepared: optional result of ``prepare`` to avoid recomputing it.
+        candidate_buses: optional subset/order of load buses to label
+            (the corpus samples a subset per feeder).
+
+    Returns:
+        Summary dict (counts, status histogram, HC range in kW, solve totals,
+        baseline info), also written to ``summary.json``.
+    """
     if prepared is None:
         prepared = prepare(config)
     simulator, snapshot, graph, fingerprint = prepared
@@ -117,5 +158,6 @@ def label(config, max_buses=None, prepared=None, candidate_buses=None):
 
 
 def run(config, max_buses=None):
+    """Download the feeder, then prepare and label it (the ``cli run`` command)."""
     download(config)
     return label(config, max_buses=max_buses, prepared=prepare(config))

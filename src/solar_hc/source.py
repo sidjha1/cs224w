@@ -1,4 +1,12 @@
-"""Fetch only the chosen feeder's referenced DSS and annual CSV files from OEDI."""
+"""Fetch only the chosen feeder's referenced DSS and annual CSV files from OEDI.
+
+SMART-DS lives in the public OEDI S3 bucket. Starting from the feeder's
+``Master.dss``, ``download`` follows ``redirect``/``compile``/``file=``
+references recursively so only the files this feeder needs are fetched. Each
+file is checksummed into ``raw/<feeder>/manifest.json``; an optional shared
+content cache lets many feeders in a corpus reuse common files (e.g. load
+shapes). ``verify`` re-checks those checksums before preparation.
+"""
 from __future__ import annotations
 
 import concurrent.futures
@@ -19,6 +27,7 @@ BUCKET = "https://oedi-data-lake.s3.amazonaws.com/"
 
 
 def references(text):
+    """Return the file paths referenced by one OpenDSS script (comments ignored)."""
     refs = []
     for line in text.splitlines():
         line = line.split("!", 1)[0].strip()
@@ -30,6 +39,10 @@ def references(text):
 
 
 def dependency_key(parent, reference):
+    """Resolve ``reference`` relative to the file ``parent`` into a bucket key.
+
+    Raises ValueError if the result would escape the feeder's source prefix.
+    """
     key = posixpath.normpath(posixpath.join(posixpath.dirname(parent), reference))
     if key.startswith("../") or key.startswith("/") or ":" in key:
         raise ValueError(f"Reference escapes source prefix: {reference}")
@@ -37,6 +50,20 @@ def dependency_key(parent, reference):
 
 
 def download(config, include_profiles=True):
+    """Download (or re-verify) every file the feeder's master DSS depends on.
+
+    Args:
+        config: feeder config; uses ``source_prefix``, ``master_key`` and
+            optional ``shared_cache_dir``, ``download_workers``,
+            ``deadline_epoch``, ``minimum_free_bytes``,
+            ``reuse_http_connections``.
+        include_profiles: if False fetch only ``.dss`` files (topology),
+            skipping the large annual load/PV CSV profiles.
+
+    Returns:
+        The manifest dict ``{source_prefix, master_key, includes_profiles,
+        files: {key: {bytes, sha256}}}``.
+    """
     raw, _ = paths(config)
     raw.mkdir(parents=True, exist_ok=True)
     manifest_path = raw / "manifest.json"
@@ -53,6 +80,7 @@ def download(config, include_profiles=True):
         cache.mkdir(parents=True, exist_ok=True)
 
     def fetch(key):
+        """Make ``raw/key`` present and correct; reuse local copy, then cache, then HTTP."""
         if config.get("deadline_epoch") and time.time() >= config["deadline_epoch"]:
             raise TimeoutError("Dataset acquisition deadline reached")
         destination = raw / key
@@ -130,6 +158,7 @@ def download(config, include_profiles=True):
                     time.sleep(min(attempt + 1, 3))
         return key, {"bytes": destination.stat().st_size, "sha256": sha256(destination)}
 
+    # Breadth-first over the reference graph: each round fetches newly discovered files.
     pending = {config["master_key"]}
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=config.get("download_workers", 6)) as pool:
@@ -154,6 +183,11 @@ def download(config, include_profiles=True):
 
 
 def verify(config):
+    """Check that the downloaded files match the config and their recorded SHA-256.
+
+    Returns the manifest; raises ValueError on any mismatch or if only the
+    topology files were downloaded.
+    """
     raw, _ = paths(config)
     manifest = read_json(raw / "manifest.json")
     if not manifest.get("includes_profiles", True):

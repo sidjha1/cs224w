@@ -1,4 +1,12 @@
-"""Independent boundary re-solves using a fresh engine for each labeled bus."""
+"""Independent boundary re-solves using a fresh engine for each labeled bus.
+
+A label ``hc_kw`` is a bracket ``[lower, upper]`` found by ``search``. This
+check rebuilds the OpenDSS circuit from scratch for each (sampled) bus and
+confirms that ``lower`` kW is feasible and ``upper`` kW violates a limit, so
+the label does not depend on solver state left over from the search. It also
+checks that ``graph.pt`` agrees with ``labels.json``. Run via
+``python -m solar_hc.cli validate``.
+"""
 from __future__ import annotations
 
 import torch
@@ -9,6 +17,20 @@ from .simulator import Simulator
 
 
 def validate(config, max_buses=None):
+    """Re-verify the label checkpoint and exported graph for one feeder.
+
+    Args:
+        config: feeder config from ``common.load_config``.
+        max_buses: if set, re-solve only this many labeled buses, spread
+            evenly over the sorted HC values; ``None`` checks all of them.
+
+    Returns:
+        Summary dict (counts, whether sampled, method); the full per-bus
+        results are also written to ``processed/<feeder>/validation.json``.
+
+    Raises:
+        ValueError: on any fingerprint, tensor, bracket or re-solve mismatch.
+    """
     if max_buses is not None and (not isinstance(max_buses, int) or max_buses < 1):
         raise ValueError("max_buses must be a positive integer or None")
     _, snapshot, graph, fingerprint = prepare(config)
@@ -28,6 +50,7 @@ def validate(config, max_buses=None):
             raise ValueError(f"Exported target mismatch for {bus}")
     selected = valid
     if max_buses is not None and len(valid) > max_buses:
+        # Evenly spaced picks over the HC-sorted list cover small and large labels.
         indices = [round(i * (len(valid) - 1) / (max_buses - 1)) for i in range(max_buses)] if max_buses > 1 else [len(valid) // 2]
         selected = [valid[i] for i in indices]
     for bus, record in selected:

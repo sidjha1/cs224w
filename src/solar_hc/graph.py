@@ -1,3 +1,13 @@
+"""Extract the radial bus tree of a solved OpenDSS feeder.
+
+This is where the feeder becomes a graph: buses are nodes and series
+components (lines, switches, transformers, voltage regulators) are edges.
+Distribution feeders are operated radially, so the result must be a tree
+rooted at the substation source bus; anything else (meshes, open phases,
+unsupported series elements) raises rather than being silently approximated.
+The output dict is saved as ``graph.json`` and converted to tensors by
+``export.export_graph``.
+"""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -13,7 +23,14 @@ METERS = {1: 1609.344, 2: 304.8, 3: 1000.0, 4: 1.0,
 
 
 def source_component(dss):
-    """Drop inactive tie stubs only when they contain no enabled load or PV."""
+    """Find the buses electrically connected to the single voltage source.
+
+    Open/disabled tie stubs are dropped only when they contain no enabled load
+    or PV, so no customer silently disappears from the graph.
+
+    Returns:
+        ``(active_buses, inactive_buses)`` as sets of bus names.
+    """
     sources = names(dss.Vsources)
     if len(sources) != 1:
         raise ValueError("Pilot requires one voltage source")
@@ -43,7 +60,16 @@ def source_component(dss):
 
 
 def orient_tree(nodes, edges, root):
-    """Do not silently replace a meshed or disconnected circuit with a tree."""
+    """Orient an undirected edge list into a rooted tree by BFS from ``root``.
+
+    Does not silently replace a meshed or disconnected circuit with a tree:
+    raises ValueError unless the multigraph is exactly one tree.
+
+    Returns:
+        ``(order, parents, depths, oriented_edges)``: BFS (root-first) bus
+        order, ``{bus: parent or None}``, ``{bus: hop depth}``, and the edges
+        with ``parent``/``child`` keys added.
+    """
     graph = nx.MultiGraph()
     graph.add_nodes_from(nodes)
     for index, edge in enumerate(edges):
@@ -64,6 +90,21 @@ def orient_tree(nodes, edges, root):
 
 
 def extract_graph(simulator, snapshot):
+    """Build the feeder graph dict from a simulator with ``snapshot`` applied.
+
+    Args:
+        simulator: ``simulator.Simulator`` after ``apply_snapshot`` (bus
+            voltages are read from its last solve).
+        snapshot: snapshot dict with per-load and per-PV kW/kvar.
+
+    Returns:
+        Dict with ``root``, ``nodes`` (BFS order; per-bus load kW/kvar,
+        existing PV kW/kvar, kV base line-to-neutral, phases, baseline min/max
+        voltage in pu, role flags, parent, depth), ``edges`` (component
+        type, length in m, R/X matrices in ohms, ratings, transformer windings,
+        terminal wiring), ``shunts`` (capacitors etc., recorded but not edges)
+        and a ``topology`` summary.
+    """
     dss = simulator.dss
     loads = defaultdict(list)
     for load in snapshot["loads"]:
@@ -121,6 +162,7 @@ def extract_graph(simulator, snapshot):
         if unit not in METERS and not is_switch:
             raise ValueError(f"Line {name} lacks physical length units")
         length = dss.Lines.Length()
+        # RMatrix/XMatrix are ohms per unit length; scale by length to get total ohms.
         r = np.asarray(dss.Lines.RMatrix()).reshape(dss.Lines.Phases(), -1) * length
         x = np.asarray(dss.Lines.XMatrix()).reshape(dss.Lines.Phases(), -1) * length
         edges.append({"name": "Line." + name, "a": bus_name(connections[0]), "b": bus_name(connections[1]),
@@ -159,6 +201,8 @@ def extract_graph(simulator, snapshot):
                       "xht_percent": dss.Transformers.Xht(), "xlt_percent": dss.Transformers.Xlt(),
                       "length_m": 0.0, "normal_amps": 0.0,
                       "r_self_mean_ohm": 0.0, "x_self_mean_ohm": 0.0})
+    # Walk every power-delivery element: shunts (e.g. capacitors) are recorded,
+    # any other energized series element we did not model above is an error.
     supported = {edge["name"].lower() for edge in edges}
     shunts = []
     i = dss.PDElements.First()

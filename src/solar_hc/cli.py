@@ -1,3 +1,17 @@
+"""Command-line entry point for the single-feeder labeling pipeline.
+
+Usage (from the repo root)::
+
+    PYTHONPATH=src python -m solar_hc.cli {download,prepare,label,run,validate} \
+        [--config configs/sfo_pilot.json] [--data-dir DIR] [--max-buses N]
+
+``download`` fetches the feeder's OpenDSS files, ``prepare`` builds the bus
+graph and baseline snapshot, ``label`` runs the hosting-capacity search per
+customer bus (checkpointed), ``run`` is label + export to ``graph.pt``, and
+``validate`` re-solves each label's bracket on a fresh engine. Multi-feeder
+corpora are produced by ``solar_hc.corpus.run`` instead, which reuses the
+same modules.
+"""
 from __future__ import annotations
 
 import argparse
@@ -8,6 +22,7 @@ from .common import load_config
 
 
 def main():
+    """Parse arguments and dispatch to the requested pipeline stage."""
     parser = argparse.ArgumentParser(description="SMART-DS snapshot HC pilot")
     parser.add_argument("command", choices=["download", "prepare", "label", "run", "validate"])
     parser.add_argument("--config", default="configs/sfo_pilot.json")

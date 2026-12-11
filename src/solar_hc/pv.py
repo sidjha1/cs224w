@@ -1,4 +1,11 @@
-"""Native PV weather/control evaluation followed by fixed-P/Q snapshot dispatch."""
+"""Native PV weather/control evaluation followed by fixed-P/Q snapshot dispatch.
+
+SMART-DS feeders already contain customer PV systems with irradiance and
+temperature shapes and smart-inverter controls. For a sampled time step we
+(1) let OpenDSS compute their native output (``restore_native``), then
+(2) replace each one with a constant-P/Q generator at that output
+(``freeze``) so existing PV does not change between hosting-capacity trials.
+"""
 from __future__ import annotations
 
 import json
@@ -8,11 +15,20 @@ import numpy as np
 
 
 def class_json(dss, name):
+    """Return all elements of an OpenDSS class (e.g. ``"PVSystem"``) as JSON dicts."""
     dss.Circuit.SetActiveClass(name)
     return json.loads(dss.ActiveClass.ToJSON())
 
 
 class ExistingPV:
+    """Inventory of the feeder's existing PV systems and inverter controls.
+
+    Built once from a compiled circuit. ``records`` holds each enabled
+    PVSystem's ratings (Pmpp kW, inverter kVA, kV) and shape names;
+    ``controls`` holds InvControl/ExpControl elements and their enabled state;
+    ``proxies`` names the fixed generators created by ``freeze``.
+    """
+
     def __init__(self, dss):
         self.dss = dss
         self.records, self.proxies, self.shape_cache = [], [], {}
@@ -39,6 +55,11 @@ class ExistingPV:
                                       "source_settings": settings})
 
     def profile(self, name, npts, temperature=False):
+        """Return a cached yearly irradiance multiplier (or temperature, degC) array.
+
+        Raises ValueError unless the shape is on the loads' 15-minute axis
+        with ``npts`` points, finite and (for irradiance) nonnegative.
+        """
         key = name, temperature
         if key not in self.shape_cache:
             if temperature:
@@ -63,6 +84,7 @@ class ExistingPV:
         return self.shape_cache[key]
 
     def at(self, index, npts):
+        """Return each PV record with its irradiance (kW/m^2) and temperature (degC) at time step ``index``."""
         points = []
         for record in self.records:
             irradiance = record["base_irradiance"]
@@ -75,6 +97,11 @@ class ExistingPV:
         return points
 
     def restore_native(self, points):
+        """Re-enable native PVSystems and controls with the given weather points.
+
+        Disables any proxy generators from a previous ``freeze`` so the next
+        solve computes native inverter output for this snapshot.
+        """
         if {point["name"] for point in points} != {record["name"] for record in self.records}:
             raise ValueError("Snapshot PV systems do not match source model")
         for name in self.proxies:

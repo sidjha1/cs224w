@@ -1,3 +1,16 @@
+"""OpenDSS wrapper that produces hosting-capacity feasibility checks.
+
+``Simulator`` compiles a SMART-DS feeder in its own OpenDSS context, picks a
+baseline operating snapshot (``select_snapshot``: the lowest-load daytime
+15-minute step whose baseline has no violations, since low load plus high
+solar is the binding case for hosting capacity), freezes existing PV and
+control devices at that state, and then answers "is the circuit within
+limits with ``kw`` of new PV at bus ``b``?" via ``set_injection_bus`` and
+``evaluate``. A solve is feasible when every energized bus voltage is inside
+``[voltage_min_pu, voltage_max_pu]`` and every line/transformer current is at
+or below its normal rating (A). Non-convergence and missing ratings are
+reported as distinct statuses and never counted as violations.
+"""
 from __future__ import annotations
 
 import math
@@ -12,15 +25,23 @@ from .pv import ExistingPV
 
 
 def bus_name(connection):
+    """Strip phase suffixes from a DSS bus reference: ``"Bus1.1.2"`` -> ``"bus1"``."""
     return connection.split(".")[0].lower()
 
 
 def names(interface):
+    """Return an OpenDSS collection's element names, without the ``"none"`` placeholder."""
     return [name for name in interface.AllNames() if name.lower() != "none"]
 
 
 def declared_ratings(raw):
-    """Distinguish source ratings from OpenDSS's implicit default ampacities."""
+    """Distinguish source ratings from OpenDSS's implicit default ampacities.
+
+    OpenDSS fills in a default ``normamps`` when none is given, which would
+    create fake thermal limits. This scans the raw DSS text under ``raw`` and
+    returns ``{(kind, name): {"normamps"|"normhkva": value}}`` for ratings the
+    source files actually declare.
+    """
     declared = {}
     for path in sorted(raw.rglob("*.dss")):
         commands = re.sub(r"\n\s*~\s*", " ", path.read_text())
@@ -36,6 +57,24 @@ def declared_ratings(raw):
 
 
 class Simulator:
+    """One compiled feeder plus the state needed to run HC trials on it.
+
+    Args:
+        config: feeder config (``master_key``, voltage limits in pu,
+            ``daytime_hours``, ...).
+        topology_only: compile without load shapes, PV and controls; used to
+            inspect the network cheaply before profiles are downloaded.
+
+    Attributes:
+        dss: private OpenDSSDirect context.
+        loads: enabled load records (bus connection, phases, kV, base kW/kvar).
+        pv: ``pv.ExistingPV`` inventory.
+        energized_buses / inactive_buses: buses connected / not connected to
+            the source.
+        baseline: result of ``check()`` for the applied snapshot.
+        injections: names of the candidate PV generators at the current bus.
+    """
+
     def __init__(self, config, topology_only=False):
         self.config = config
         self.dss = default_dss.NewContext()
@@ -89,6 +128,7 @@ class Simulator:
         self.energized_buses, self.inactive_buses = source_component(self.dss)
 
     def load_records(self):
+        """Return the enabled loads with their connection and base kW/kvar."""
         records = []
         for name in names(self.dss.Loads):
             self.dss.Loads.Name(name)
@@ -101,6 +141,21 @@ class Simulator:
         return records
 
     def select_snapshot(self):
+        """Choose the baseline time step for hosting-capacity labeling.
+
+        Candidate steps are the 15-minute points inside ``daytime_hours``,
+        tried in order of increasing aggregate load (kW); the first one whose
+        baseline solve is feasible is applied and returned. Rejections are
+        logged to ``baseline_audit.json``.
+
+        Returns:
+            Snapshot dict: profile index/hour, per-load kW/kvar, existing-PV
+            weather points, and the rejected lower-load steps.
+
+        Raises:
+            ValueError: if the baseline cannot be validated or no feasible
+                step exists within ``max_snapshot_attempts``.
+        """
         total = None
         shapes = {}
         for record in self.loads:
@@ -168,6 +223,14 @@ class Simulator:
         raise ValueError(f"{status}: no feasible snapshot found in {len(rejected)} attempts; see baseline_audit.json")
 
     def apply_snapshot(self, snapshot):
+        """Set loads and existing PV to ``snapshot`` and solve the baseline.
+
+        On first use, controls (regulator taps, capacitors, smart inverters)
+        settle natively, their state is recorded in ``snapshot["control_state"]``
+        and existing PV is frozen at its solved P/Q. On resume, the recorded
+        state is restored directly so the baseline is reproduced exactly.
+        Sets ``self.baseline`` and clears any candidate injection.
+        """
         for name in getattr(self, "injections", []):
             self.dss.Text.Command(f"edit generator.{name} enabled=no")
         self.pv.restore_native(snapshot.get("pvs", []))
@@ -215,6 +278,7 @@ class Simulator:
         self.injections = []
 
     def control_state(self):
+        """Record every transformer tap (per winding) and capacitor step state."""
         state = {"transformer_taps": [], "capacitors": []}
         for name in names(self.dss.Transformers):
             self.dss.Transformers.Name(name)
@@ -229,6 +293,7 @@ class Simulator:
         return state
 
     def restore_control_state(self, state):
+        """Apply taps and capacitor states saved by ``control_state``."""
         for transformer in state["transformer_taps"]:
             self.dss.Transformers.Name(transformer["name"])
             for winding, tap in enumerate(transformer["taps"], 1):
@@ -280,6 +345,14 @@ class Simulator:
         return records
 
     def check(self):
+        """Evaluate the last solve against voltage and thermal limits.
+
+        Returns:
+            Dict with ``status`` (``ok``, ``solver_failure`` or
+            ``missing_ratings``), ``feasible`` (bool, or None when status is
+            not ok), min/max bus voltage in pu, maximum loading as a fraction
+            of normal current, and the list of violations.
+        """
         if not self.dss.Solution.Converged():
             return {"status": "solver_failure", "feasible": None}
         violations, missing = [], []
@@ -333,6 +406,11 @@ class Simulator:
                 "max_loading_pu": maximum_loading, "violations": violations, "missing": missing}
 
     def set_injection_bus(self, bus):
+        """Place zero-output candidate PV generators at every customer connection on ``bus``.
+
+        Replaces any previous candidate. One generator is created per distinct
+        load connection (phases, wye/delta, kV) at the bus.
+        """
         for name in self.injections:
             self.dss.Text.Command(f'edit generator.{name} enabled=no')
         self.injections = []
@@ -355,6 +433,10 @@ class Simulator:
             self.injections.append(name)
 
     def evaluate(self, kw):
+        """Solve with ``kw`` of new unity-power-factor PV at the current bus; return ``check()``.
+
+        The total is split equally across the bus's candidate generators.
+        """
         for name in self.injections:
             self.dss.Text.Command(f'edit generator.{name} kw={kw / len(self.injections):.12g} kvar=0')
         # Controls remain frozen; a solver failure is never counted as a physical violation.
@@ -363,6 +445,11 @@ class Simulator:
 
 
 def prepare_snapshot(config):
+    """Compile the feeder, select and save its baseline snapshot.
+
+    Returns ``(simulator, snapshot)``; the snapshot (with baseline check,
+    engine version and thermal limits) is written to ``snapshot.json``.
+    """
     simulator = Simulator(config)
     snapshot = simulator.select_snapshot()
     snapshot["baseline"] = simulator.baseline

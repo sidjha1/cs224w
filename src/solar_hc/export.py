@@ -1,3 +1,16 @@
+"""Convert a labeled feeder into a PyG ``Data`` object saved as ``graph.pt``.
+
+Node features (``NODE_FEATURES``) are per-bus load, existing PV, voltage base,
+phases, role flags, depth and baseline voltage. Each physical component
+(line, switch, transformer, regulator) between a parent and child bus becomes
+two directed edges (parent->child and child->parent) that share one feature
+vector (``EDGE_FEATURES``: kind one-hot, ratings, 3x3 R/X matrices in ohms,
+transformer winding data, terminal wiring) except the final
+``is_reverse_message`` flag. Tree bookkeeping (``parent_index``, ``depth``,
+``down_order``/``up_order``, ``root_index``) is stored for SweepGNN.
+Features are saved in raw units; normalization is fit on training feeders
+in ``learning.data``.
+"""
 from __future__ import annotations
 
 import numpy as np
@@ -20,6 +33,12 @@ EDGE_FEATURES = (["is_" + k for k in EDGE_KINDS] +
 
 
 def edge_vector(edge):
+    """Flatten one graph.json edge record into the ``EDGE_FEATURES`` order.
+
+    Missing ratings default to 0; impedance matrices are zero-padded to 3x3
+    and terminal node lists padded with -1. The last entry
+    (``is_reverse_message``) is 0 here and set to 1 for the reverse copy.
+    """
     vector = [float(edge["kind"] == kind) for kind in EDGE_KINDS]
     vector += [edge.get(field, 0.0) for field in EDGE_FEATURES[4:10]]
     for key in ("r_matrix_ohm", "x_matrix_ohm"):
@@ -41,6 +60,19 @@ def edge_vector(edge):
 
 
 def export_graph(graph, labels, output):
+    """Build, validate and save the PyG graph for one feeder.
+
+    Args:
+        graph: dict from ``graph.extract_graph`` (nodes in root-first order).
+        labels: ``{bus_name: search record}``; only ``status == "ok"``
+            records become targets.
+        output: processed feeder directory; ``graph.pt`` and
+            ``feature_schema.json`` are written there.
+
+    Returns:
+        The ``torch_geometric.data.Data`` object. ``y`` is HC in kW and is
+        meaningful only where ``label_mask`` is True.
+    """
     nodes = graph["nodes"]
     ids = {node["name"]: i for i, node in enumerate(nodes)}
     x = []
@@ -69,6 +101,8 @@ def export_graph(graph, labels, output):
                 depth=torch.tensor([node["depth"] for node in nodes], dtype=torch.long),
                 root_index=torch.tensor([ids[graph["root"]]], dtype=torch.long),
                 edge_direction=torch.tensor([1] * len(forward) + [-1] * len(forward)),
+                # Nodes are stored root-first (BFS), so index order is a valid
+                # top-down schedule and its reverse a bottom-up one.
                 down_order=torch.arange(len(nodes)), up_order=torch.arange(len(nodes) - 1, -1, -1),
                 feeder_id=graph["feeder_id"], bus_names=[node["name"] for node in nodes])
     data.validate(raise_on_error=True)
