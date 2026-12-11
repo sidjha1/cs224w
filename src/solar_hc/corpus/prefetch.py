@@ -1,4 +1,15 @@
-"""Download independent regional source queues; no labels or training are run."""
+"""Download independent regional source queues; no labels or training are run.
+
+Two modes:
+
+* Standalone acquisition (``--config ... --region SFO``): walk a region's
+  planned feeders, download topology and profiles for every scenario, check
+  the feeder is a radial tree, and record downloaded/excluded per feeder.
+* Live prefetch (``--run-config ... --region SFO``): started by
+  ``solar_hc.corpus.run`` as a helper per region; it stays a few feeders ahead
+  of the workers and fills the shared content-addressed source cache so
+  workers spend their time simulating rather than downloading.
+"""
 import argparse
 from pathlib import Path
 import time
@@ -12,6 +23,7 @@ from .selection import create_plan, feeder_config, settings
 
 
 GIB = 1024 ** 3
+# Job statuses that mean a feeder no longer needs prefetching.
 SKIP = ("complete", "partial_or_failed", "timeout", "failed", "running")
 
 
@@ -76,6 +88,7 @@ def run_prefetch(config_path, region):
 
 
 def main():
+    """CLI entry point: run live prefetch or standalone acquisition for one region."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/training_corpus.json")
     parser.add_argument("--run-config", help="Prefetch into the shared cache ahead of a live corpus run")

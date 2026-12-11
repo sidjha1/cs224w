@@ -2,6 +2,25 @@
 
 One process per region owns downloads and native DSS engines. The supervisor
 publishes only validated graph samples, including while acquisition continues.
+
+Process layout:
+
+* ``supervise`` (the default mode) owns the run: it builds the feeder queue,
+  starts one ``--worker`` subprocess per region at a time, enforces the
+  per-worker timeout and the global deadline, starts the ``prefetch`` helpers,
+  and every 30 s republishes ``dataset_manifest.json``, ``splits.json`` and
+  ``summary.json`` from the validated samples on disk.
+* ``produce`` (``--worker job.json``) handles one feeder: for each PV scenario
+  and each seasonal snapshot slot it finds a feasible baseline, extracts the
+  graph, labels a bus sample with the hosting-capacity search, exports
+  ``graph.pt``, and validates it in a separate OpenDSS context. Every step is
+  checkpointed, so a killed worker resumes where it stopped.
+
+Usage::
+
+    PYTHONPATH=src python -m solar_hc.corpus.run --config configs/corpus_10h.json
+    PYTHONPATH=src python -m solar_hc.corpus.run --config ... --hours 2   # resume with more time
+    PYTHONPATH=src python -m solar_hc.corpus.run --config ... --status    # print summary.json
 """
 from __future__ import annotations
 
@@ -20,16 +39,20 @@ import sys
 import time
 import traceback
 
-from ..common import digest, paths, read_json, sha256, write_json
+from ..common import digest, read_json, sha256, write_json
 from .selection import create_plan, feeder_config, settings
 
 
 def utc():
+    """Current UTC time as an ISO-8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def identity(config):
-    # Settings only: code edits must not block resuming a long run.
+    """Fingerprint the run settings, excluding start/deadline timestamps.
+
+    Settings only: code edits must not block resuming a long run.
+    """
     return digest({"settings": {k: v for k, v in config.items() if k not in ("started_at", "deadline_at")}})
 
 
@@ -65,8 +88,20 @@ def seed_cache(root):
 
 
 def queue_order(plan, root):
-    # Finish cached topology/profile investments first. Remaining queues cycle
-    # through environment/size strata, with ascending customer count per stratum.
+    """Reorder each region's queue so feeders already downloaded run first.
+
+    Finish cached topology/profile investments first. Remaining queues keep
+    the plan's order (environment/size strata round-robin, ascending customer
+    count per stratum); the sort is stable.
+
+    Args:
+        plan: Plan from ``selection.create_plan`` (modified in place).
+        root: Run output directory; sibling experiment directories are
+            scanned for complete raw downloads.
+
+    Returns:
+        The reordered plan.
+    """
     cached = set()
     for path in (list(root.parent.glob("*/raw/*/manifest.json")) + list(root.parent.glob("raw/*/manifest.json"))
                  + list(root.parent.glob("*/datasets/*/raw/*/manifest.json"))):
@@ -79,6 +114,28 @@ def queue_order(plan, root):
 
 
 def validate_sample(simulator, snapshot, labels, cfg, graph_path):
+    """Check an exported sample against its labels and re-solve a few boundaries.
+
+    Verifies that ``graph.pt`` has exactly one masked target per valid label,
+    that each target equals ``hc_kw``, and that every bracket satisfies
+    0 <= hc_kw < upper_bound_kw <= ceiling_kw with width <= tolerance_kw.
+    Then, for the lowest, median and highest HC bus, it re-applies the saved
+    snapshot in a separate simulator and confirms ``hc_kw`` is feasible and
+    ``upper_bound_kw`` is not.
+
+    Args:
+        simulator: A ``Simulator`` distinct from the one used for labeling.
+        snapshot: Saved snapshot dict.
+        labels: {bus: search result} from ``search.find_capacity``.
+        cfg: Feeder config (``ceiling_kw``, ``tolerance_kw``).
+        graph_path: Path to the exported graph.pt.
+
+    Returns:
+        Validation record with the number of valid labels and the re-solved checks.
+
+    Raises:
+        ValueError: On any mismatch.
+    """
     from ..learning.data import load_graph
     loaded = load_graph(graph_path)
     valid = sorted([(bus, row) for bus, row in labels.items() if row["status"] == "ok"],
@@ -113,6 +170,19 @@ def validate_sample(simulator, snapshot, labels, cfg, graph_path):
 
 
 def produce(job_path):
+    """Worker entry point: label and export every snapshot of one feeder.
+
+    Reads ``job.json`` (config, feeder, deadline). For each scenario it
+    downloads sources, checks the topology is a tree, captures the scheduled
+    profile points, and for each slot: picks the first baseline-feasible
+    alternative (or records ``excluded_baseline``), extracts the graph, runs
+    the HC search on a depth-stratified bus sample with per-bus checkpoints,
+    exports graph.pt, and validates it. A slot's ``sample.json`` records the
+    outcome. When everything succeeds the sources are compacted for replay.
+
+    Args:
+        job_path: Path to the job.json written by ``supervise``.
+    """
     import torch
     torch.set_num_threads(1)
     from ..batch.worker import sample_buses
@@ -127,6 +197,7 @@ def produce(job_path):
     if job.get("supervisor_pid"):
         import threading
         def watch_parent():
+            """Exit if the supervisor dies, so no orphan worker keeps running."""
             while True:
                 if os.getppid() != job["supervisor_pid"]:
                     os._exit(75)  # Atomic checkpoints survive a killed supervisor.
@@ -138,10 +209,12 @@ def produce(job_path):
     errors, accepted = [], 0
 
     def progress(stage, **extra):
+        """Write the current stage to progress.json for monitoring."""
         write_json(directory / "progress.json", {"updated_at": utc(), "stage": stage,
                                                 "feeder_id": feeder["feeder_id"], **extra})
 
     def remaining():
+        """Raise TimeoutError once the worker deadline has passed."""
         if time.time() >= deadline:
             raise TimeoutError("Worker deadline reached; checkpoints retained")
 
@@ -276,6 +349,7 @@ def produce(job_path):
             errors.append({"scenario": scenario, "error": str(error), "traceback": traceback.format_exc()})
             write_json(directory / "errors.json", errors)
             print(traceback.format_exc(), flush=True)
+            # Deadline or low-disk errors stop this feeder; other errors only skip the scenario.
             if isinstance(error, TimeoutError) or "reserve" in str(error):
                 break
     write_json(directory / "result.json", {"status": "complete" if not errors else "partial_or_failed",
@@ -292,6 +366,21 @@ def produce(job_path):
 
 
 def publish(root, state):
+    """Rebuild the dataset manifest, splits and summary from completed samples.
+
+    Duplicate operating points (e.g. a PV scenario whose feeder has no PV, so
+    it equals the base case) are dropped. Splits are made per region at the
+    feeder level, so all snapshots and scenarios of a feeder share a split.
+    Also writes ``training_config.json`` (configs/sweepgnn.json pointed at the
+    published graphs).
+
+    Args:
+        root: Run output directory.
+        state: Supervisor run state (config, status, timestamps).
+
+    Returns:
+        The summary dict written to ``summary.json``.
+    """
     from ..pipeline import split_feeders
     records, excluded, seen = [], Counter(), set()
     for path in sorted((root / "samples").glob("*/*/*/sample.json")):
@@ -342,6 +431,12 @@ def publish(root, state):
 
 
 def supervise(config_path, hours=None):
+    """Run the corpus until the queue empties, the deadline passes, or a stop signal.
+
+    Args:
+        config_path: Corpus settings JSON.
+        hours: On resume, reset the deadline to now + ``hours``.
+    """
     config = settings(config_path)
     root = Path(config["output_dir"])
     root.mkdir(parents=True, exist_ok=True)
@@ -388,6 +483,7 @@ def supervise(config_path, hours=None):
     stop_requested = False
 
     def stop(_signum, _frame):
+        """Signal handler: request a graceful stop after the current loop."""
         nonlocal stop_requested
         stop_requested = True
 
@@ -507,6 +603,7 @@ def supervise(config_path, hours=None):
 
 
 def main():
+    """CLI entry point: supervisor (default), ``--worker`` or ``--status``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/corpus_10h.json")
     parser.add_argument("--hours", type=float, help="On resume, give the run this many additional wall-clock hours")

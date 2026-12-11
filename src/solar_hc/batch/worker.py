@@ -1,4 +1,14 @@
-"""One isolated feeder process, with durable stage progress and bounded labels."""
+"""One isolated feeder process, with durable stage progress and bounded labels.
+
+Spawned by ``solar_hc.batch.runner`` as
+``python -m solar_hc.batch.worker <job.json> --attempt-id <id>``. It runs the
+per-feeder pipeline in stages (topology download and tree check, profile
+download, snapshot selection and graph extraction, hosting-capacity labeling of
+a depth-stratified bus sample, independent validation), writing
+``progress.json`` at each stage boundary and ``result.json`` at the end. Running
+in a separate process isolates the native OpenDSS engine and lets the driver
+enforce a timeout and measure peak memory per feeder.
+"""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +25,22 @@ from ..common import paths, read_json, write_json
 
 
 def sample_buses(graph, count, seed):
+    """Choose a depth-stratified, seeded sample of customer (load) buses.
+
+    Load buses are sorted by tree depth (hops from the substation), with a
+    seeded hash breaking ties, and ``count`` of them are taken at evenly
+    spaced positions so shallow and deep customers are both represented.
+
+    Args:
+        graph: Graph dict from ``graph.extract_graph`` (uses ``nodes`` with
+            ``is_load``, ``depth`` and ``name``).
+        count: Number of buses to return; None (or >= the number of load
+            buses) returns all of them.
+        seed: Integer seed for the tie-break hash.
+
+    Returns:
+        List of bus names.
+    """
     nodes = [node for node in graph["nodes"] if node["is_load"]]
     nodes.sort(key=lambda node: (node["depth"], hashlib.sha256(f'{seed}:{node["name"]}'.encode()).hexdigest()))
     if count is None or count >= len(nodes):
@@ -24,6 +50,24 @@ def sample_buses(graph, count, seed):
 
 
 def execute(job, directory, attempt_id):
+    """Run every stage for one (feeder, scenario) job and write result.json.
+
+    Failures are caught and classified by the stage that raised them
+    (``excluded_topology`` if the feeder is not a tree, ``excluded_baseline``
+    if no feasible baseline snapshot was found, ``failed_validation``, or
+    ``failed``); the traceback goes to traceback.txt.
+
+    Args:
+        job: Parsed job.json (``curation_config``, ``max_buses``,
+            ``validation_buses``, ``seed``, ``metadata``).
+        directory: Job directory receiving progress/result files.
+        attempt_id: Driver-assigned id echoed into every output so stale
+            files from earlier attempts are not mistaken for this one.
+
+    Returns:
+        The result dict (status, per-stage timings in seconds, label summary,
+        peak RSS in bytes, ...).
+    """
     # Imports count toward worker wall time, but not the individual stage timers.
     from ..graph import extract_graph
     from ..pipeline import label, prepare
@@ -39,6 +83,7 @@ def execute(job, directory, attempt_id):
 
     @contextmanager
     def measured(name):
+        """Context manager: mark ``name`` as the current stage and time it."""
         nonlocal stage
         stage = name
         write_json(directory / "progress.json", {"stage": stage, "attempt_id": attempt_id, "timings_seconds": timings})
@@ -100,6 +145,7 @@ def execute(job, directory, attempt_id):
             result["snapshot_attempts"] = len(audit.get("rejected", []))
         (directory / "traceback.txt").write_text(traceback.format_exc())
     result["timings_seconds"] = timings
+    # ru_maxrss is bytes on macOS but kilobytes on Linux.
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     result["peak_rss_bytes"] = int(peak if sys.platform == "darwin" else peak * 1024)
     write_json(directory / "result.json", result)
@@ -107,6 +153,7 @@ def execute(job, directory, attempt_id):
 
 
 def main():
+    """Parse CLI arguments and run one job, logging to worker.log."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", type=Path)
     parser.add_argument("--attempt-id", required=True)

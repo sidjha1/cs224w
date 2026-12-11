@@ -18,6 +18,28 @@ from .snapshots import schedule
 
 
 def compact_feeder(config, feeder):
+    """Shrink a finished feeder's sources to the sampled time points and prune raw files.
+
+    For each scenario, copies the source files into ``<output_dir>/replay``,
+    keeping only the annual 15-minute profile rows used by the snapshot
+    schedule (35040 rows -> a few dozen) and rewriting ``npts`` in the DSS
+    LoadShapes to match. It then replays one validated sample on the compact
+    model and checks that the baseline is still feasible and the HC bracket
+    (``hc_kw`` feasible, ``upper_bound_kw`` infeasible) is reproduced, before
+    deleting this run's raw annual directory. Shared-cache entries are evicted
+    only when free disk drops below 18 GiB.
+
+    Args:
+        config: Corpus settings (``selection.settings``).
+        feeder: Feeder record from the corpus plan.
+
+    Returns:
+        ``{"evicted_cache_bytes": int}``.
+
+    Raises:
+        ValueError: If sources changed, have an unexpected format, or the
+            compact replay does not reproduce the validated boundary.
+    """
     root = Path(config["output_dir"])
     indices = sorted({i for slot in schedule(config, feeder["feeder_id"]) for i in slot["indices"]})
     originals = []

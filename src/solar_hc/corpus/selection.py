@@ -1,3 +1,12 @@
+"""Choose candidate SMART-DS feeders for the training corpus and build per-feeder configs.
+
+``create_plan`` filters each region's metrics table to loop-free feeders in a
+customer-count window, groups them into (environment, size) strata, and
+interleaves the strata round-robin (smallest feeders first) into a per-region
+candidate queue saved as ``plan.json``. ``feeder_config`` turns a planned
+feeder plus a PV scenario into the per-feeder config that the download,
+simulation and labeling code consumes.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -8,6 +17,15 @@ from ..common import digest, load_config, read_json, write_json
 
 
 def settings(path="configs/training_corpus.json"):
+    """Load corpus settings, resolving directory entries relative to the file.
+
+    Args:
+        path: Corpus settings JSON.
+
+    Returns:
+        Settings dict with absolute ``output_dir``, ``inventory_dir`` and
+        ``template_config``.
+    """
     path = Path(path).resolve()
     value = read_json(path)
     for key in ("output_dir", "inventory_dir", "template_config"):
@@ -16,6 +34,21 @@ def settings(path="configs/training_corpus.json"):
 
 
 def create_plan(config):
+    """Create (or reload) the per-region candidate-feeder plan.
+
+    Args:
+        config: Corpus settings (``regions``, ``minimum_customers``,
+            ``maximum_customers``, ``candidate_feeders_per_region``,
+            ``feeders_per_region``, ``seed``, ...).
+
+    Returns:
+        Plan dict with ``settings_hash``, metrics provenance and
+        ``regions: {region: [feeder records in queue order]}``.
+
+    Raises:
+        ValueError: If the saved plan was made with different settings, or a
+            region has fewer candidates than ``feeders_per_region``.
+    """
     root = Path(config["output_dir"])
     path = root / "plan.json"
     identity = digest(config)
@@ -70,6 +103,19 @@ def create_plan(config):
 
 
 def feeder_config(config, feeder, scenario):
+    """Build the per-feeder pipeline config for one SMART-DS scenario.
+
+    Args:
+        config: Corpus settings.
+        feeder: Feeder record from ``create_plan``.
+        scenario: SMART-DS scenario directory, e.g. ``"base_timeseries"`` or
+            ``"solar_high_batteries_none_timeseries"``.
+
+    Returns:
+        The template config overlaid with this feeder's S3 location, local
+        data/cache directories, download settings and a 20000 kW search
+        ceiling.
+    """
     template = load_config(config["template_config"])
     return {**template, "source_prefix": feeder["source_prefix"],
             "master_key": feeder["master_key"].replace("scenarios/base_timeseries/", f"scenarios/{scenario}/", 1),

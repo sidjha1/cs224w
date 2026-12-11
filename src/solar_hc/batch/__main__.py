@@ -1,3 +1,16 @@
+"""Command-line entry point for the bounded multi-feeder batch pilot.
+
+Plans (or resumes) a batch described by a JSON settings file, runs one worker
+subprocess per (feeder, scenario) job, and prints the batch summary. This is
+the earlier, smaller-scale data path; the training corpus itself was produced
+by ``solar_hc.corpus.run``.
+
+Usage::
+
+    PYTHONPATH=src python -m solar_hc.batch --config configs/multifeeder_pilot.json
+    PYTHONPATH=src python -m solar_hc.batch --plan-only     # select feeders, write jobs, no runs
+    PYTHONPATH=src python -m solar_hc.batch --retry-failed  # also rerun failed jobs
+"""
 import argparse
 import json
 
@@ -5,6 +18,7 @@ from .runner import load_settings, run
 
 
 def main():
+    """Parse CLI flags, run (or plan) the batch and print its summary as JSON."""
     parser = argparse.ArgumentParser(description="Bounded SMART-DS multi-feeder pilot")
     parser.add_argument("--config", default="configs/multifeeder_pilot.json")
     parser.add_argument("--output-dir")

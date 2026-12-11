@@ -1,4 +1,13 @@
-"""Plan, resume and report a small sequential multi-feeder experiment."""
+"""Plan, resume and report a small sequential multi-feeder experiment.
+
+This is the batch-pilot driver behind ``python -m solar_hc.batch``. ``plan``
+selects feeders and writes one ``job.json`` per (feeder, scenario); ``run``
+executes pending jobs one at a time, each in an isolated
+``solar_hc.batch.worker`` subprocess with a wall-clock timeout; ``report``
+summarizes outcomes into report.csv/report.json and writes a dataset manifest,
+feeder-level splits and a training config for the usable graphs. All state
+lives in ``<output_dir>/batch.json``, so an interrupted run can be resumed.
+"""
 from __future__ import annotations
 
 from collections import Counter
@@ -12,12 +21,26 @@ import subprocess
 import sys
 import time
 
-from ..common import digest, load_config, paths, read_json, sha256, write_json
+from ..common import digest, load_config, read_json, sha256, write_json
 from ..pipeline import split_feeders
 from .inventory import choose_feeders
 
 
 def load_settings(path, output_dir=None):
+    """Read and validate batch settings, resolving paths relative to the file.
+
+    Args:
+        path: Batch settings JSON (e.g. configs/multifeeder_pilot.json).
+        output_dir: Optional override for the settings' ``output_dir``.
+
+    Returns:
+        The settings dict with absolute ``template_config``, ``inventory_dir``
+        and ``output_dir``.
+
+    Raises:
+        ValueError: On non-positive limits, bad stratum names or unsupported
+            SMART-DS scenario names.
+    """
     path = Path(path).resolve()
     settings = read_json(path)
     for key in ("template_config", "inventory_dir"):
@@ -44,10 +67,28 @@ def load_settings(path, output_dir=None):
 
 
 def code_identity():
+    """Return SHA256s of the core solar_hc modules, used to fingerprint a batch.
+
+    A batch refuses to resume if the curation code changed (see ``plan``).
+    """
     return {path.name: sha256(path) for path in sorted(Path(__file__).parent.parent.glob("*.py"))}
 
 
 def plan(settings):
+    """Create (or reload) the batch manifest and per-job files.
+
+    The manifest fingerprint covers the settings, template config and
+    curation-code hashes. If ``batch.json`` exists with a different
+    fingerprint, the run is refused so results from different code or
+    settings never mix in one output directory.
+
+    Args:
+        settings: Validated settings from ``load_settings``.
+
+    Returns:
+        The manifest dict: fingerprint, settings and a ``jobs`` list with one
+        pending entry per (feeder, scenario).
+    """
     root = Path(settings["output_dir"])
     root.mkdir(parents=True, exist_ok=True)
     template = load_config(settings["template_config"])
@@ -62,6 +103,8 @@ def plan(settings):
     selection = choose_feeders(settings)
     write_json(root / "selection.json", selection)
     jobs = []
+    # One job per (feeder, scenario): the PV scenarios reuse the base feeder
+    # and only swap the scenario directory in the Master.dss key.
     for feeder in selection["feeders"]:
         for scenario in settings["scenarios"]:
             job_id = feeder["stratum"] + "__" + scenario
@@ -84,13 +127,24 @@ def plan(settings):
 
 
 def storage_usage(root, *extra_roots):
+    """Measure disk use of one or more directory trees.
+
+    Args:
+        root: Directory to scan recursively.
+        *extra_roots: Further directories included in the same totals.
+
+    Returns:
+        Dict of byte counts: ``logical_file_bytes`` (sum of file sizes),
+        ``unique_file_bytes`` (hardlinked files counted once) and
+        ``allocated_file_bytes`` (on-disk blocks of unique files).
+    """
     logical, allocated, unique_bytes, seen = 0, 0, 0, set()
     for path in (path for directory in (root, *extra_roots) for path in directory.rglob("*")):
         if not path.is_file():
             continue
         stat = path.stat()
         logical += stat.st_size
-        key = stat.st_dev, stat.st_ino
+        key = stat.st_dev, stat.st_ino  # identifies hardlinks to the same bytes
         if key not in seen:
             unique_bytes += stat.st_size
             allocated += getattr(stat, "st_blocks", 0) * 512
@@ -99,6 +153,19 @@ def storage_usage(root, *extra_roots):
 
 
 def report(manifest):
+    """Summarize a batch and write its derived outputs.
+
+    Writes ``report.csv`` (one row per job with status, label counts and
+    stage timings in seconds), ``dataset_manifest.json`` (usable graphs),
+    ``splits.json`` (feeder-level train/val/test), ``training_config.json``
+    (configs/sweepgnn.json pointed at the usable graphs) and ``report.json``.
+
+    Args:
+        manifest: Batch manifest from ``plan``/``run``.
+
+    Returns:
+        The summary dict that is also written to ``report.json``.
+    """
     root = Path(manifest["settings"]["output_dir"])
     rows, usable = [], []
     statuses = Counter()
@@ -158,6 +225,23 @@ def report(manifest):
 
 
 def run(settings, plan_only=False, retry_failed=False, max_jobs=None):
+    """Run pending batch jobs sequentially, one worker subprocess per job.
+
+    A PID lock file prevents two drivers on the same output directory (a
+    stale lock from a dead process is removed). Each worker gets
+    ``timeout_seconds_per_feeder``; on timeout or Ctrl-C its whole process
+    group is terminated. The manifest and report are rewritten after every
+    job so progress survives interruption.
+
+    Args:
+        settings: Validated settings from ``load_settings``.
+        plan_only: Only plan and report; run no jobs.
+        retry_failed: Also rerun jobs whose last status was a failure.
+        max_jobs: Optional cap on jobs started in this session.
+
+    Returns:
+        The final ``report`` summary.
+    """
     start = time.perf_counter()
     manifest = plan(settings)
     root = Path(settings["output_dir"])
@@ -184,6 +268,7 @@ def run(settings, plan_only=False, retry_failed=False, max_jobs=None):
         for entry in manifest["jobs"]:
             if max_jobs is not None and count >= max_jobs:
                 break
+            # Always (re)run unfinished jobs; rerun failures only on request.
             if entry["status"] not in ("pending", "running", "interrupted") and not (retry_failed and entry["status"] not in ("complete", "sample_complete")):
                 continue
             directory = root / "jobs" / entry["job_id"]
