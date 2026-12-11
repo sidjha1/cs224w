@@ -210,7 +210,7 @@ Script: `scripts/bootstrap_sweepgnn_vs_gnn.py`. Differences are SweepGNN minus t
 | gcn_l8 | -1.27 [-3.57, +1.05] | -0.044 [-0.051, -0.037] |
 | sweepgnn_down | +3.74 [+1.00, +6.81] | -0.0031 [-0.0044, -0.0020] |
 
-SweepGNN has lower mae_log than every other model (about 45% lower than gine_l16 and gatv2_l16). On kW MAE it is statistically tied with the four other GNNs; the down-only variant has lower kW MAE (the full model is 3.7 kW worse) but higher mae_log. The comparison does not identify why SweepGNN wins: training loss, budget and tuning of sage_l8, gatv2_l16 and gine_l16 were not checked. One fixed split, seed means, no multiple-comparison correction.
+SweepGNN has lower mae_log than every other model (about 45% lower than gine_l16 and gatv2_l16). On kW MAE it is statistically tied with the four other GNNs; the down-only variant has lower kW MAE (the full model is 3.7 kW worse) but higher mae_log. The comparison does not identify why SweepGNN wins. SweepGNN and gcn_l8 were trained with log-L1 loss, up to 300 epochs, patience 40. The defaults in train_pyg.py, which sage/gatv2/gine used unless flags were passed (not recorded; their score JSONs have empty notes), are kW-L1 loss, 100 epochs, patience 15. SweepGNN's own ablation found kW-L1 gives about 1.7x worse mae_log (seed 0), close to the ratio between gine_l16/gatv2_l16 and SweepGNN (about 1.8x), so loss alone could account for much of the mae_log gap. Unverified until the actual flags are confirmed. One fixed split, seed means, no multiple-comparison correction.
 
 ### Observation: mae_log tracks edge-feature access (not a controlled test)
 
