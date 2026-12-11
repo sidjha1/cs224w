@@ -162,7 +162,7 @@ Smaller trees lower the 3-seed mean kW MAE by about 1.1 kW and RMSE by about 14 
 
 ## Paired comparison with GNN columns (test, 59 feeders, mean of 3 seeds)
 
-Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-results`, which has `pred_sage_l8`, `pred_gatv2_l16` and `pred_gine_l16` columns (architectures and training settings not documented here); the file now also has gcn_l8, sweepgnn and sweepgnn_down columns (down-only, probably the e300 run). `lgbm_tree` is the default 63-leaf model. Differences are GNN minus lgbm_tree; negative means the GNN is better.
+Script: `scripts/bootstrap_vs_gnn.py` on the plot-data file from `sid/gnn-results`, which has `pred_sage_l8`, `pred_gatv2_l16` and `pred_gine_l16` columns (PyG message-passing models from `docs/gnn_baselines.md`: sage_l8 = GraphSAGE, 8 layers; gatv2_l16 = GATv2, 16 layers; gine_l16 = GINE, 16 layers; depth chosen on validation MAE among 2/4/8/16 layers, seed 0. By the constructor calls in pyg.py, GATv2 and GINE receive edge features and GraphSAGE does not. Their loss and budget are not recorded in the repo); the file now also has gcn_l8, sweepgnn and sweepgnn_down columns (down-only, probably the e300 run). `lgbm_tree` is the default 63-leaf model. Differences are GNN minus lgbm_tree; negative means the GNN is better.
 
 | model | MAE kW [95% CI] | mae_log [95% CI] | MAE diff | mae_log diff |
 |---|---|---|---|---|
@@ -211,3 +211,7 @@ Script: `scripts/bootstrap_sweepgnn_vs_gnn.py`. Differences are SweepGNN minus t
 | sweepgnn_down | +3.74 [+1.00, +6.81] | -0.0031 [-0.0044, -0.0020] |
 
 SweepGNN has lower mae_log than every other model (about 45% lower than gine_l16 and gatv2_l16). On kW MAE it is statistically tied with the four other GNNs; the down-only variant has lower kW MAE (the full model is 3.7 kW worse) but higher mae_log. The comparison does not identify why SweepGNN wins: training loss, budget and tuning of sage_l8, gatv2_l16 and gine_l16 were not checked. One fixed split, seed means, no multiple-comparison correction.
+
+### Observation: mae_log tracks edge-feature access (not a controlled test)
+
+sage_l8 (no edge input) 0.078; gcn_l8 (scalar admittance weight only) 0.059; gatv2_l16 and gine_l16 (full edge vector) 0.028; SweepGNN (full edge vector, exact sweeps) 0.015. This agrees with the SweepGNN no-edges ablation (mae_log rises about 4x to the GCN's level) and with the incoming-edge feature group in the LightGBM ablation (mae_log -0.057 [-0.075, -0.040], no detectable kW gain). The models also differ in depth (8 vs 16 layers), and the loss and budget of sage/gatv2/gine are unverified, so edge features are a candidate explanation, not an established one. A controlled test would train gine_l16 with edge features zeroed under the same loss and budget.
