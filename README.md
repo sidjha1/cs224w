@@ -1,15 +1,141 @@
-# CS224W: solar hosting-capacity dataset
+# CS224W: predicting solar hosting capacity on distribution feeders with GNNs
 
 > **Collaborators: start with [docs/COLLABORATORS.md](docs/COLLABORATORS.md).** It covers setup,
 > downloading the frozen dataset, training and scoring a baseline, the ground rules, and who does what.
 
+## The problem, and why a graph model
+
+A utility must decide whether a customer can connect new rooftop solar. The quantity it needs is the
+**hosting capacity (HC)** of the customer's meter: the largest new PV output (AC kW) that bus can inject
+before any bus voltage leaves the [0.95, 1.05] pu band or any line/transformer exceeds its normal current
+rating. Today this is answered with a power-flow simulation per request. We generate those answers with
+OpenDSS on the public SMART-DS feeders (one label per customer bus, found by a bracketed search over kW)
+and train models that predict HC for every bus of a feeder in milliseconds.
+
+The input is naturally a graph. A distribution feeder is a **rooted tree**: buses are nodes, and lines,
+transformers and regulators are edges carrying impedance (ohms) and ratings, with the substation as the root.
+A bus's HC depends on the whole electrical path back to the substation (voltage rise accumulates along it)
+and on the load and existing PV in the surrounding subtree. A per-bus tabular model cannot see either. GNNs
+can, and the tree shape suggests a specific architecture, **SweepGNN**, which copies the
+backward/forward sweep used by radial power-flow solvers: one message pass from the leaves up to the
+substation, then one from the substation down to the leaves, so every bus sees its whole subtree and
+its whole path to the root regardless of depth (test feeders are about 44 levels deep on average).
+
+## Where the GNN code lives (PyTorch Geometric)
+
+All models live in [`src/solar_hc/learning/`](src/solar_hc/learning/):
+
+| File | What it contains |
+|---|---|
+| [`pyg.py`](src/solar_hc/learning/pyg.py) | `to_pyg`: feeder tree -> PyG `Data` (both edge directions, standardized features, optional admittance edge weight). `MPNN`: GCN / GraphSAGE / GATv2 / GINE baselines from `GCNConv`, `SAGEConv`, `GATv2Conv`, `GINEConv`, with a shared encoder, residual + LayerNorm blocks and a softplus kW head. |
+| [`sweep_pyg.py`](src/solar_hc/learning/sweep_pyg.py) | **SweepGNN as PyG `MessagePassing`**: `SweepConv` (message `psi([h_src, e])`, sum/mean aggregation), `level_schedule` (groups nodes by depth, edges by level pair) and `PyGSweepGNN` (upward then downward sweep, one `SweepConv` call per depth). See [SweepGNN in PyG](#sweepgnn-in-pyg-messagepassing). |
+| [`model.py`](src/solar_hc/learning/model.py) | The original SweepGNN in plain PyTorch on a `TreeBatch` (same equations and parameters; checkpoints load into either). The reported numbers were produced with this file. |
+| [`data.py`](src/solar_hc/learning/data.py) | Loading and validating `graph.pt` exports, feeder-level splits, train-only feature statistics, `TreeBatch` collation with per-depth schedules. |
+| [`train.py`](src/solar_hc/learning/train.py), [`train_pyg.py`](src/solar_hc/learning/train_pyg.py) | Training loops for SweepGNN and the PyG baselines (masked loss on labeled buses, AdamW, gradient clipping, early stopping on validation MAE). |
+| [`evaluate.py`](src/solar_hc/learning/evaluate.py) | The single scorer every model goes through: shared `predictions.csv.gz` format, pooled metrics, approval error rates, feeder-level bootstrap CIs, breakdowns. |
+| [`baselines.py`](src/solar_hc/learning/baselines.py), [`lgbm_baseline.py`](src/solar_hc/learning/lgbm_baseline.py), [`lgbm_prepare.py`](src/solar_hc/learning/lgbm_prepare.py) | Non-graph references: train median, depth median, LightGBM with hand-built tree-path features. |
+
+SweepGNN, per node `v` with features `x_v` and edge features `e`:
+
+    upward   (leaves -> root):  u_v  = phi_up([x_v, SUM_{c in children(v)} psi_up([u_c, e_cv])])
+    downward (root -> leaves):  d_v  = phi_down([u_v, psi_down([d_parent(v), e_parent(v),v])])
+    readout:                    HC_v = 100 kW * softplus(readout([u_v, d_v]))
+
+In PyG, a standard layer updates all nodes at once, so L layers see L hops. `PyGSweepGNN` instead calls
+`SweepConv.propagate` once per tree depth on the bipartite edge set between two adjacent levels, deepest
+level first for the upward sweep and root first for the downward sweep, so each node is updated only
+after its children (or its parent) are final. Edge direction is read from node depth, so it works on an
+ordinary PyG `Batch`. `tests/test_sweep_pyg.py` checks that it matches `model.py` exactly (outputs and
+gradients, every ablation, and the trained checkpoints).
+
+## Results at a glance
+
+Release test set (59 held-out feeders, about 100k labeled buses), mean over 3 seeds. `mae_log` is the mean
+|log1p(pred) - log1p(true)|, i.e. typical relative error. Numbers are copied from the linked docs;
+every value there is generated from the committed `results/*.json` by `scripts/report_tables.py`.
+
+| Model | Test MAE (kW) | mae_log | Source |
+|---|---:|---:|---|
+| Train median (constant) | 95.1 | 0.668 | [results_tables.md](docs/results_tables.md) |
+| LightGBM, node features only | 25.3 | 0.286 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
+| LightGBM + hand-built tree-path features | 9.02 | 0.056 | [nongraph_baselines.md](docs/nongraph_baselines.md) |
+| GCN, 8 layers (admittance weights, log-L1) | 12.5 | 0.059 | [results_tables.md](docs/results_tables.md) |
+| GraphSAGE, 8 layers (kW-L1) | 11.99 | – | [gnn_baselines.md](docs/gnn_baselines.md) |
+| GATv2, 16 layers (kW-L1) | 10.85 | – | [gnn_baselines.md](docs/gnn_baselines.md) |
+| GINE, 16 layers (log-L1) | 9.97 | 0.0166 | [gnn_baselines.md](docs/gnn_baselines.md) |
+| **SweepGNN** (log-L1) | 11.2 | **0.015** | [results_tables.md](docs/results_tables.md) |
+| **SweepGNN, down sweep only** (log-L1) | **7.4** | 0.018 | [results_tables.md](docs/results_tables.md) |
+
+Mean kW error is dominated by the 0.6% of buses with HC >= 1 MW; below 1 MW SweepGNN's MAE is 3-5x lower than
+GCN's in every HC range. Ablations, region holdouts, data scaling, inference timing (all GNNs run in
+3-10 ms per graph, versus about 12 s for the OpenDSS label search) and the physics probe are discussed in
+[docs/sweepgnn_results.md](docs/sweepgnn_results.md), [docs/gnn_baselines.md](docs/gnn_baselines.md),
+[docs/gcn_baseline.md](docs/gcn_baseline.md) and [docs/sweepgnn_physics.md](docs/sweepgnn_physics.md).
+
+## Repository layout
+
+```
+src/solar_hc/
+  learning/          models, training and evaluation (see the table above)
+  source.py          download a feeder's OpenDSS files from the SMART-DS bucket (checksummed)
+  simulator.py       OpenDSS wrapper: baseline snapshot selection, voltage/thermal feasibility checks
+  pv.py              existing customer PV: native output at the snapshot, then frozen P/Q
+  graph.py           extract the rooted bus tree (nodes, edges with impedance/ratings)
+  search.py          hosting-capacity search for one bus (doubling, audit, bisection)
+  pipeline.py        single-feeder prepare -> label -> export, with resumable checkpoints
+  export.py          graph + labels -> PyG Data saved as graph.pt (+ feature_schema.json)
+  validation.py      independent fresh-engine re-check of saved labels
+  cli.py, common.py  `solar-hc` command and shared helpers
+  corpus/            multi-feeder corpus builder (feeder selection, snapshots, scenarios, compaction)
+  batch/             small sequential multi-feeder experiment runner
+scripts/             training sweeps, bootstrap tests, timing, tables and figures (each has a usage docstring)
+configs/             pipeline configs, training/sweep configs, split files (configs/splits/)
+tests/               pytest suite (pipeline, search, graph extraction, PyG models, SweepGNN equivalence, scorer)
+docs/                results write-ups, generated tables and figures
+results/             committed per-run test scores (JSON) read by the table and figure scripts
+```
+
+## Quick start: install, train, evaluate, reproduce
+
+```sh
+python3 -m venv .venv && .venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m pytest -q
+```
+
+Get the frozen dataset (`data/training-corpus-2026-12-09/`, 392 feeders, 7,334 graphs, 625,160 labeled
+buses; download command and checksum in [docs/COLLABORATORS.md](docs/COLLABORATORS.md) §2). Then:
+
+```sh
+# SweepGNN, one seed (writes runs/.../predictions.csv.gz); the headline runs use log-L1, 300 epochs, patience 40
+.venv/bin/python -m solar_hc.learning.train --config data/training-corpus-2026-12-09/training_config.json \
+  --output-dir runs/release/sweepgnn_s0 --set batch_size=32 --set device=cpu --set loss=log_l1 \
+  --set epochs=300 --set patience=40 --set seed=0
+# a PyG baseline
+.venv/bin/python -m solar_hc.learning.train_pyg --model gcn --layers 8 --edge-weight admittance --loss log_l1 --seed 0
+# score on test (writes results/<model>__seed<k>__test__<time>.json); compare two models with a paired feeder bootstrap
+.venv/bin/python -m solar_hc.learning.evaluate score runs/release/sweepgnn_s0/predictions.csv.gz --model sweepgnn --seed 0
+.venv/bin/python -m solar_hc.learning.evaluate compare A/predictions.csv.gz B/predictions.csv.gz
+```
+
+The exact headline configurations (3 seeds each) are `configs/sweepgnn_main_final.json`,
+`configs/sweepgnn_down_final.json` and `configs/gcn_main_final.json`, run with
+`scripts/sweep.py <config> --workers 3 --threads 3`. Tables are regenerated with
+`python3 scripts/report_tables.py > docs/results_tables.md` and figures with `scripts/make_plots.py`,
+`scripts/plot_core_results.py` and `scripts/plot_heldout_results.py` (see the reproduction sections at the end).
+Regenerating the dataset itself (`solar_hc.corpus.run`) takes many CPU-hours of OpenDSS solves and is
+described under [Training corpus](#training-corpus-deadline-bound-resumable).
+
+The remaining sections document each part in detail, starting with the data pipeline.
+
+---
+
+## Data pipeline: single-feeder pilot (run locally on macOS)
+
 An end-to-end pilot for **independent PV additions** at customer buses on one
 SMART-DS SFO feeder. It downloads source files, selects a load snapshot, extracts
 a rooted graph, calculates hosting-capacity labels with OpenDSS, and exports
-PyTorch Geometric tensors. SweepGNN and an optional training entry point are
-included; dataset curation does not start training.
+PyTorch Geometric tensors. The multi-feeder corpus below reuses the same modules.
 
-## Run locally on macOS
 
 The pilot was exercised on Apple Silicon with Python 3.10. OpenDSSDirect bundles
 the DSS-Extensions engine; a separate Windows OpenDSS installation is unnecessary.
@@ -406,6 +532,9 @@ prediction_kw = model(batch)  # One prediction per bus, in the export's node ord
 - `PyGSweepGNN` calls `SweepConv` once per tree depth, each time on the edges between two adjacent depth levels:
   - upward: children → parent, from the deepest level to the substation;
   - downward: parent → child, from the substation to the leaves.
+- `level_schedule` computes this per-depth schedule once per forward pass: the node ids at each depth, and
+  for each pair of adjacent depths the edges between them re-indexed locally, so every step runs on small
+  per-level tensors rather than copying an N x hidden state for all nodes.
 - It runs on the same PyG `Data`/`Batch` objects as the GCN baseline (`to_pyg(graph, stats=None)`). Edge
   direction is read from node depth, so PyG batching works unchanged.
 - Parameters are the same as the original model's, so the trained checkpoints load directly. On 200 test
@@ -454,7 +583,8 @@ three region holdouts and data scaling (10/25/50% of train feeders, `configs/spl
 
 ### Training when ready
 
-No training starts on import. To launch it explicitly later:
+This section was written for the single-feeder pilot; for the release corpus use the commands in
+[Quick start](#quick-start-install-train-evaluate-reproduce). No training starts on import. To launch it explicitly later:
 
 ```sh
 .venv/bin/python -m solar_hc.learning.train --config configs/sweepgnn.json
