@@ -39,8 +39,21 @@ def impedance_magnitude(edge_attr, edge_features):
 
 
 def to_pyg(graph, stats=None, keep_edge_attr=True, admittance_ref_ohm=None):
-    """``admittance_ref_ohm`` adds edge_weight = 1 / (1 + |z| / ref): stronger coupling
-    across low-impedance components (GCN's scalar edge weight)."""
+    """Convert one ``FeederGraph`` into a PyG ``Data`` with both directions of every tree edge.
+
+    Args:
+        graph: a ``FeederGraph`` from ``data.load_graph``.
+        stats: train-split feature moments from ``data.fit_feature_stats``; ``None`` keeps
+            raw features (what ``PyGSweepGNN`` expects, since it standardizes internally).
+        keep_edge_attr: attach ``edge_attr`` (needed by GATv2 / GINE / SweepGNN).
+        admittance_ref_ohm: if given, add ``edge_weight = 1 / (1 + |z| / ref)``: stronger
+            coupling across low-impedance components (GCN's scalar edge weight).
+
+    Returns:
+        ``Data`` with ``x``, ``edge_index`` (parent->child edges first, then child->parent),
+        optional ``edge_attr``/``edge_weight``, ``y`` (kW), ``label_mask``, ``depth``, a
+        ``sample`` id for the prediction file, and ``feeder_id``.
+    """
     child = torch.where(graph.parent_index >= 0)[0]
     parent = graph.parent_index[child]
     edge_index = torch.cat([torch.stack([parent, child]), torch.stack([child, parent])], 1)
@@ -61,7 +74,18 @@ def to_pyg(graph, stats=None, keep_edge_attr=True, admittance_ref_ohm=None):
 
 
 class MPNN(nn.Module):
-    """encoder -> L x (conv + residual + LayerNorm) -> softplus kW head."""
+    """encoder -> L x (conv + residual + LayerNorm) -> softplus kW head.
+
+    Args:
+        kind: one of ``KINDS`` (``gcn``, ``sage``, ``gatv2``, ``gine``); GATv2 and GINE
+            consume encoded edge features, GCN can use a scalar ``edge_weight``.
+        node_dim, edge_dim: input feature widths.
+        hidden_dim: width of every hidden layer (must be divisible by ``heads`` for GATv2).
+        layers: number of message-passing layers L (receptive field = L hops).
+        dropout: dropout after each conv.
+        heads: GATv2 attention heads (each of width ``hidden_dim // heads``).
+        target_scale_kw: output scale; prediction = scale * softplus(readout).
+    """
 
     def __init__(self, kind, node_dim, edge_dim, hidden_dim=64, layers=4, dropout=0.0,
                  heads=4, target_scale_kw=100.0):
