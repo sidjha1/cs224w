@@ -1,0 +1,119 @@
+{
+ "graphs": {
+  "val": 150,
+  "test": 150
+ },
+ "solver_check": {
+  "nodes": 153231,
+  "pearson_drop": 0.7752902373114877,
+  "spearman_drop": 0.8567322175717258,
+  "median_abs_err_pu": 0.0014934528458807605,
+  "p95_abs_err_pu": 0.01486939123405251,
+  "median_dss_drop_pu": 0.008711457252502441
+ },
+ "physics_estimate": {
+  "labeled_nodes": 12966,
+  "finite_fraction": 1.0,
+  "binding_voltage_fraction": 0.40829862717877524,
+  "spearman_phys_vs_label": 0.9402232950002981,
+  "spearman_sweepgnn_vs_label": 0.998042751796881,
+  "spearman_sweepgnn_vs_phys": 0.9382898730676901,
+  "spearman_down_vs_phys": 0.9380193497014395,
+  "median_ratio_phys_over_label": 0.9642408666000875,
+  "mae_log_phys": 0.20575694914648135
+ },
+ "probe_r2": {
+  "subtree_flow_kw": {
+   "sweep": "up",
+   "node features (input)": 0.6254629831285843,
+   "SweepGNN prediction only": 0.17829251102398092,
+   "node features + prediction": 0.6476444638870558,
+   "SweepGNN upward state": 0.6150786660387322,
+   "SweepGNN downward state": 0.5452424191379639,
+   "random-weight upward state": 0.7063698768387073,
+   "random-weight downward state": 0.5968312213572766,
+   "down-only SweepGNN state": 0.6494301513787186
+  },
+  "subtree_size": {
+   "sweep": "up",
+   "node features (input)": 0.7257880775619663,
+   "SweepGNN prediction only": 0.07911434917244631,
+   "node features + prediction": 0.7261268722540283,
+   "SweepGNN upward state": 0.7404902648857494,
+   "SweepGNN downward state": 0.6355998154857312,
+   "random-weight upward state": 0.8049204636914467,
+   "random-weight downward state": 0.753616140360206,
+   "down-only SweepGNN state": 0.6276335575908862
+  },
+  "path_resistance": {
+   "sweep": "down",
+   "node features (input)": 0.279886142681973,
+   "SweepGNN prediction only": 0.12185120309160602,
+   "node features + prediction": 0.34868764025545784,
+   "SweepGNN upward state": 0.28978208371906145,
+   "SweepGNN downward state": 0.3767694144170678,
+   "random-weight upward state": 0.3564213070261132,
+   "random-weight downward state": -2.5703555088522547,
+   "down-only SweepGNN state": 0.47203784145205685
+  },
+  "voltage_sensitivity": {
+   "sweep": "down",
+   "node features (input)": 0.5207678754041583,
+   "SweepGNN prediction only": 0.757639718777006,
+   "node features + prediction": 0.8822326609672809,
+   "SweepGNN upward state": 0.6553865219515211,
+   "SweepGNN downward state": 0.9623016144966258,
+   "random-weight upward state": 0.6712176123964588,
+   "random-weight downward state": 0.25236277524226125,
+   "down-only SweepGNN state": 0.9663594935403321
+  },
+  "voltage_limited_hc": {
+   "sweep": "down",
+   "node features (input)": 0.5339165777596422,
+   "SweepGNN prediction only": 0.7385749992254508,
+   "node features + prediction": 0.8882066374590276,
+   "SweepGNN upward state": 0.6785093284507386,
+   "SweepGNN downward state": 0.9563664847828226,
+   "random-weight upward state": 0.6894206052909435,
+   "random-weight downward state": 0.46064719846582636,
+   "down-only SweepGNN state": 0.9632397804756089
+  },
+  "thermal_limited_hc": {
+   "sweep": "down",
+   "node features (input)": 0.7412417390475192,
+   "SweepGNN prediction only": 0.9817218988476472,
+   "node features + prediction": 0.9810461956722752,
+   "SweepGNN upward state": 0.8201124974014792,
+   "SweepGNN downward state": 0.9763479986386262,
+   "random-weight upward state": 0.8037335013466295,
+   "random-weight downward state": 0.8750888152964587,
+   "down-only SweepGNN state": 0.9894023061668281
+  },
+  "physics_hc": {
+   "sweep": "down",
+   "node features (input)": 0.5823311693173194,
+   "SweepGNN prediction only": 0.8983121418612346,
+   "node features + prediction": 0.9740430100276514,
+   "SweepGNN upward state": 0.7418600482866597,
+   "SweepGNN downward state": 0.9617063750497209,
+   "random-weight upward state": 0.7346385402272798,
+   "random-weight downward state": 0.38028232405822415,
+   "down-only SweepGNN state": 0.9806101856597499
+  }
+ },
+ "counterfactual_line_impedance_x1.25": {
+  "voltage": {
+   "nodes": 5294,
+   "physics": -0.3078618523453024,
+   "sweepgnn": -0.15165229466915187,
+   "sweepgnn_down": -0.1913001533593733
+  },
+  "thermal": {
+   "nodes": 7672,
+   "physics": 0.0,
+   "sweepgnn": 0.006880366262807014,
+   "sweepgnn_down": 0.003456717297707085
+  },
+  "spearman_elasticity_sweepgnn_vs_physics": 0.6334064546686992
+ }
+}
